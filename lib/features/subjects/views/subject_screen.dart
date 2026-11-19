@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
+import '../../../core/widgets/delete_confirmation_dialog.dart';
+import '../../../core/widgets/empty_state_widget.dart';
+import '../../../core/widgets/module_title_badge.dart';
+
+import '../../schedules/schedules_controller.dart';
+import '../../schedules/schedules_model.dart';
 import '../../tasks/tasks_controller.dart';
 import '../../tasks/tasks_model.dart';
 import '../subject_controller.dart';
@@ -8,12 +15,14 @@ import '../subject_model.dart';
 
 class SubjectScreen extends StatefulWidget {
   final SubjectController controller;
-  final TaskController? taskController; // <-- Agregado para vincular tareas
+  final TaskController? taskController;
+  final ScheduleController? scheduleController;
 
   const SubjectScreen({
     super.key,
     required this.controller,
     this.taskController,
+    this.scheduleController,
   });
 
   @override
@@ -48,110 +57,242 @@ class _SubjectScreenState extends State<SubjectScreen> {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Gestión de Materias')),
+      appBar: AppBar(
+        title: const ModuleTitleBadge(
+          icon: Icons.book_rounded,
+          title: 'Gestión de Materias',
+        ),
+        centerTitle: false,
+        elevation: 0,
+      ),
       body: ListenableBuilder(
-        listenable: widget.controller,
+        listenable: Listenable.merge([
+          widget.controller,
+          if (widget.taskController != null) widget.taskController!,
+          if (widget.scheduleController != null) widget.scheduleController!,
+        ]),
         builder: (context, _) {
           final subjects = widget.controller.subjects;
+          final tasks = widget.taskController?.tasks ?? [];
+          final schedules = widget.scheduleController?.schedules ?? [];
 
-          if (subjects.isEmpty) {
-            return _EmptySubjectsWidget(
-              onAddSubject: () => _showSubjectDialog(),
-            );
+          int linkedCount = 0;
+          for (final s in subjects) {
+            final hasTask = tasks.any((t) => t.subjectId.trim().toLowerCase() == s.name.trim().toLowerCase());
+            final hasSchedule = schedules.any((sch) => sch.subjectId.trim().toLowerCase() == s.name.trim().toLowerCase());
+            if (hasTask || hasSchedule) {
+              linkedCount++;
+            }
           }
 
-          return ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            itemCount: subjects.length,
-            itemBuilder: (context, index) {
-              final subject = subjects[index];
-              return AnimatedContainer(
-                duration: Duration(milliseconds: 300 + (index * 50)),
-                curve: Curves.easeOutCubic,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).cardColor,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: subject.color.withValues(alpha: 0.08),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: subject.color.withValues(alpha: 0.18),
-                    child: Icon(subject.icon, color: subject.color),
-                  ),
-                  title: Text(
-                    subject.name,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Text(
-                    subject.teacher.isNotEmpty
-                        ? '👨‍🏫 Docente: ${subject.teacher}'
-                        : 'Sin docente asignado',
-                    style: TextStyle(
-                      color: colorScheme.onSurfaceVariant,
-                      fontSize: 12,
-                    ),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // BOTÓN RÁPIDO PARA CREAR TAREA DE ESTA MATERIA
-                      IconButton(
-                        tooltip: 'Agregar tarea a esta materia',
-                        icon: Icon(
-                          Icons.add_task_rounded,
-                          color: subject.color,
+          final Widget subjectsSection = subjects.isEmpty
+              ? EmptyStateWidget(
+                  icon: Icons.menu_book_rounded,
+                  title: 'Sin materias registradas',
+                  subtitle:
+                      'Agrega tus asignaturas para organizarte mejor y relacionarlas con tus tareas.',
+                  buttonLabel: 'Agregar Materia',
+                  buttonIcon: Icons.add_rounded,
+                  onButtonPressed: () => _showSubjectDialog(),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  itemCount: subjects.length,
+                  itemBuilder: (context, index) {
+                    final subject = subjects[index];
+                    return AnimatedContainer(
+                      duration: Duration(milliseconds: 300 + (index * 50)),
+                      curve: Curves.easeOutCubic,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: colorScheme.outlineVariant.withValues(alpha: 0.3),
                         ),
-                        onPressed: () {
-                          HapticFeedback.lightImpact();
-                          _showAddTaskForSubjectDialog(subject);
-                        },
+                        boxShadow: [
+                          BoxShadow(
+                            color: subject.color.withValues(alpha: 0.08),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        icon: Icon(
-                          Icons.edit_outlined,
-                          color: colorScheme.onSurfaceVariant.withValues(
-                            alpha: 0.7,
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: subject.color.withValues(alpha: 0.18),
+                          child: Icon(subject.icon, color: subject.color),
+                        ),
+                        title: Text(
+                          subject.name,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Text(
+                          subject.teacher.isNotEmpty
+                              ? '👨‍🏫 Docente: ${subject.teacher}'
+                              : 'Sin docente asignado',
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
+                            fontSize: 12,
                           ),
                         ),
-                        onPressed: () {
-                          HapticFeedback.lightImpact();
-                          _showSubjectDialog(subjectToEdit: subject);
-                        },
-                      ),
-                      IconButton(
-                        icon: const Icon(
-                          Icons.delete_outline,
-                          color: Colors.redAccent,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // BOTÓN RÁPIDO PARA CREAR TAREA DE ESTA MATERIA
+                            IconButton(
+                              tooltip: 'Agregar tarea a esta materia',
+                              icon: Icon(
+                                Icons.add_task_rounded,
+                                color: subject.color,
+                              ),
+                              onPressed: () {
+                                HapticFeedback.lightImpact();
+                                _showAddTaskForSubjectDialog(subject);
+                              },
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                Icons.edit_outlined,
+                                color: colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.7,
+                                ),
+                              ),
+                              onPressed: () {
+                                HapticFeedback.lightImpact();
+                                _showSubjectDialog(subjectToEdit: subject);
+                              },
+                            ),
+                            IconButton(
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                color: Colors.redAccent,
+                              ),
+                              onPressed: () {
+                                HapticFeedback.lightImpact();
+                                showDeleteConfirmationDialog(
+                                  context: context,
+                                  title: 'Eliminar materia',
+                                  message:
+                                      '¿Estás seguro de que deseas eliminar la materia "${subject.name}"? Esta acción no se puede deshacer.',
+                                  onConfirm: () =>
+                                      widget.controller.deleteSubject(subject.id),
+                                );
+                              },
+                            ),
+                          ],
                         ),
-                        onPressed: () {
-                          HapticFeedback.mediumImpact();
-                          widget.controller.deleteSubject(subject.id);
-                        },
+                      ),
+                    );
+                  },
+                );
+
+          final summarySection = Container(
+            color: colorScheme.primaryContainer.withValues(alpha: 0.1),
+            child: ListView(
+              padding: const EdgeInsets.all(12.0),
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.analytics_outlined, color: Colors.white, size: 20),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Panel de Materias',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(height: 16),
+
+                SubjectSummaryCard(
+                  totalSubjects: subjects.length,
+                  linkedCount: linkedCount,
+                  unlinkedCount: subjects.length - linkedCount,
+                )
+                    .animate()
+                    .fadeIn(duration: 400.ms, curve: Curves.easeOut)
+                    .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
+                const SizedBox(height: 16),
+
+                SubjectActivityBarChartCard(
+                  subjects: subjects,
+                  tasks: tasks,
+                  schedules: schedules,
+                )
+                    .animate()
+                    .fadeIn(duration: 400.ms, delay: 100.ms, curve: Curves.easeOut)
+                    .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
+                const SizedBox(height: 16),
+
+                SubjectEncouragementCard(
+                  totalSubjects: subjects.length,
+                  linkedCount: linkedCount,
+                )
+                    .animate()
+                    .fadeIn(duration: 400.ms, delay: 200.ms, curve: Curves.easeOut)
+                    .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
+              ],
+            ),
+          );
+
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final isMobile = constraints.maxWidth < 720;
+
+              if (isMobile) {
+                return Column(
+                  children: [
+                    Expanded(child: subjectsSection),
+                    ExpansionTile(
+                      title: const Text(
+                        '📊 Ver Resumen de Materias',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                      children: [
+                        SizedBox(
+                          height: 320,
+                          child: summarySection,
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              }
+
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 2, child: subjectsSection),
+                  VerticalDivider(
+                    width: 1,
+                    thickness: 1,
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+                  ),
+                  Expanded(flex: 1, child: summarySection),
+                ],
               );
             },
           );
         },
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
           HapticFeedback.lightImpact();
           _showSubjectDialog();
         },
-        child: const Icon(Icons.add_rounded),
+        icon: const Icon(Icons.bookmark_add_rounded),
+        label: const Text('Agregar Materia'),
       ),
     );
   }
@@ -425,63 +566,318 @@ class _SubjectScreenState extends State<SubjectScreen> {
   }
 }
 
-class _EmptySubjectsWidget extends StatelessWidget {
-  final VoidCallback onAddSubject;
+class SubjectSummaryCard extends StatelessWidget {
+  final int totalSubjects;
+  final int linkedCount;
+  final int unlinkedCount;
 
-  const _EmptySubjectsWidget({required this.onAddSubject});
+  const SubjectSummaryCard({
+    super.key,
+    required this.totalSubjects,
+    required this.linkedCount,
+    required this.unlinkedCount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final double targetValue = totalSubjects == 0 ? 0.0 : (linkedCount / totalSubjects) * 100;
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Card(
+      elevation: 0.5,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.3)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                'Resumen de Materias',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: targetValue),
+              duration: const Duration(milliseconds: 800),
+              curve: Curves.easeOutBack,
+              builder: (context, value, child) {
+                final double scaleFactor = totalSubjects == 0 ? 0.9 : 0.9 + (value / 1000);
+
+                return AnimatedScale(
+                  scale: scaleFactor,
+                  duration: const Duration(milliseconds: 300),
+                  child: SizedBox(
+                    height: 100,
+                    width: 100,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        SizedBox(
+                          height: 90,
+                          width: 90,
+                          child: CircularProgressIndicator(
+                            value: totalSubjects == 0 ? 0 : value / 100,
+                            strokeWidth: 12,
+                            backgroundColor: colorScheme.surfaceContainerHighest,
+                            color: Colors.green,
+                          ),
+                        ),
+                        Text(
+                          '${value.toInt()}%',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _buildLegend(colorScheme.primary, 'Total ($totalSubjects)'),
+                _buildLegend(Colors.green, 'Con actividad ($linkedCount)'),
+                _buildLegend(Colors.orange, 'Sin actividad ($unlinkedCount)'),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLegend(Color color, String text) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 4),
+        Text(text, style: const TextStyle(fontSize: 10)),
+      ],
+    );
+  }
+}
+
+class SubjectActivityBarChartCard extends StatelessWidget {
+  final List<SubjectModel> subjects;
+  final List<TasksModel> tasks;
+  final List<ScheduleModel> schedules;
+
+  const SubjectActivityBarChartCard({
+    super.key,
+    required this.subjects,
+    required this.tasks,
+    required this.schedules,
+  });
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Center(
+    int maxCount = 0;
+    for (final s in subjects) {
+      final tCount = tasks.where((t) => t.subjectId.trim().toLowerCase() == s.name.trim().toLowerCase()).length;
+      final scCount = schedules.where((sc) => sc.subjectId.trim().toLowerCase() == s.name.trim().toLowerCase()).length;
+      final total = tCount + scCount;
+      if (total > maxCount) maxCount = total;
+    }
+    final effectiveMax = maxCount == 0 ? 4 : maxCount + 1;
+
+    return Card(
+      elevation: 0.5,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.3)),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(32.0),
+        padding: const EdgeInsets.all(16.0),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               decoration: BoxDecoration(
-                color: colorScheme.primaryContainer.withValues(alpha: 0.35),
-                shape: BoxShape.circle,
+                color: colorScheme.primaryContainer.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(
-                Icons.menu_book_rounded,
-                size: 64,
-                color: colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'Sin materias registradas',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
+              child: Text(
+                'Distribución de Actividades',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Agrega tus asignaturas para organizarte mejor y relacionarlas con tus tareas.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colorScheme.onSurfaceVariant,
-                fontSize: 14,
-              ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: onAddSubject,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Agregar Materia'),
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
+            const SizedBox(height: 16),
+            if (subjects.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24.0),
+                child: Text(
+                  'No hay materias registradas para graficar.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
                 ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+              )
+            else
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: subjects.map((subject) {
+                    final tCount = tasks.where((t) => t.subjectId.trim().toLowerCase() == subject.name.trim().toLowerCase()).length;
+                    final scCount = schedules.where((sc) => sc.subjectId.trim().toLowerCase() == subject.name.trim().toLowerCase()).length;
+                    final count = tCount + scCount;
+                    final double heightFactor = count / effectiveMax;
+
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6.0),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(
+                            '$count',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                          ),
+                          const SizedBox(height: 4),
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 600),
+                            curve: Curves.easeOutCubic,
+                            height: (75 * heightFactor).clamp(6.0, 75.0),
+                            width: 26,
+                            decoration: BoxDecoration(
+                              color: subject.color,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          CircleAvatar(
+                            radius: 9,
+                            backgroundColor: subject.color.withValues(alpha: 0.2),
+                            child: Icon(subject.icon, size: 11, color: subject.color),
+                          ),
+                          const SizedBox(height: 4),
+                          SizedBox(
+                            width: 48,
+                            child: Text(
+                              subject.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 9),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
                 ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class SubjectEncouragementCard extends StatelessWidget {
+  final int totalSubjects;
+  final int linkedCount;
+
+  const SubjectEncouragementCard({
+    super.key,
+    required this.totalSubjects,
+    required this.linkedCount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    String title = '¡A organizar!';
+    String message = 'Registra tus asignaturas y vincúlales tareas u horarios.';
+    IconData icon = Icons.lightbulb_outline_rounded;
+    Color iconColor = Theme.of(context).colorScheme.primary;
+
+    if (totalSubjects == 0) {
+      title = '¡Comienza aquí!';
+      message = 'Agrega tu primera materia con el botón "Agregar Materia".';
+      icon = Icons.add_circle_outline_rounded;
+      iconColor = Theme.of(context).colorScheme.primary;
+    } else if (linkedCount == totalSubjects && totalSubjects > 0) {
+      title = '¡Planificación óptima!';
+      message = 'El 100% de tus materias tienen tareas o clases vinculadas.';
+      icon = Icons.verified_rounded;
+      iconColor = Colors.amber;
+    } else if (linkedCount > 0) {
+      final unlinked = totalSubjects - linkedCount;
+      title = 'Buen seguimiento';
+      message = '$linkedCount de $totalSubjects materias activas. Tienes $unlinked sin vincular.';
+      icon = Icons.trending_up_rounded;
+      iconColor = Colors.green;
+    } else {
+      title = '¡Siguiente paso!';
+      message = 'Asigna tareas o bloques de horario a tus materias.';
+      icon = Icons.assignment_outlined;
+      iconColor = Colors.orange;
+    }
+
+    return Card(
+      elevation: 0.5,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.3)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12.0),
+        child: Row(
+          children: [
+            Icon(icon, color: iconColor, size: 28),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    margin: const EdgeInsets.only(bottom: 4),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    message,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

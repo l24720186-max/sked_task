@@ -61,8 +61,9 @@ class TaskController extends ChangeNotifier {
       } else if (_dateFilterOption == DateFilterOption.thisWeek) {
         final startOfWeek = today.subtract(Duration(days: today.weekday - 1));
         final endOfWeek = startOfWeek.add(const Duration(days: 6));
-        if (taskDate.isBefore(startOfWeek) || taskDate.isAfter(endOfWeek))
+        if (taskDate.isBefore(startOfWeek) || taskDate.isAfter(endOfWeek)) {
           return false;
+        }
       } else if (_dateFilterOption == DateFilterOption.custom &&
           _customSelectedDate != null) {
         final selectedDay = DateTime(
@@ -210,6 +211,16 @@ class TaskController extends ChangeNotifier {
 
   void deleteTask(String id) {
     _tasks.removeWhere((task) => task.id == id);
+    notifyListeners();
+  }
+
+  void setTasks(List<TasksModel> newTasks) {
+    _tasks = List.from(newTasks);
+    notifyListeners();
+  }
+
+  void clear() {
+    _tasks.clear();
     notifyListeners();
   }
 }

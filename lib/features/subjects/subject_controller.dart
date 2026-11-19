@@ -12,11 +12,22 @@ class SubjectController extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    await Future.delayed(const Duration(milliseconds: 200));
+    await Future.delayed(const Duration(milliseconds: 100));
 
-    _subjects = []; // Estado inicial sin datos precargados
+    // Si no hay datos cargados, inicializa lista vacía
+    _subjects = List.from(_subjects);
 
     _isLoading = false;
+    notifyListeners();
+  }
+
+  void setSubjects(List<SubjectModel> newSubjects) {
+    _subjects = List.from(newSubjects);
+    notifyListeners();
+  }
+
+  void clear() {
+    _subjects.clear();
     notifyListeners();
   }
 

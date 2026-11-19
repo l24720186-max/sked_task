@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import '../../../core/widgets/delete_confirmation_dialog.dart';
+import '../../../core/widgets/empty_state_widget.dart';
+import '../../../core/widgets/module_title_badge.dart';
 import '../tasks_controller.dart';
 import '../tasks_model.dart';
 import 'tasks_form_screen.dart';
@@ -60,34 +64,9 @@ class _TasksScreenState extends State<TasksScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: colorScheme.primaryContainer.withValues(alpha: 0.7),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: colorScheme.primary.withValues(alpha: 0.15),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.task_alt_rounded,
-                color: colorScheme.onPrimaryContainer,
-                size: 22,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Mis Tareas',
-                style: TextStyle(
-                  color: colorScheme.onPrimaryContainer,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                ),
-              ),
-            ],
-          ),
+        title: const ModuleTitleBadge(
+          icon: Icons.task_alt_rounded,
+          title: 'Mis Tareas',
         ),
         centerTitle: false,
         elevation: 0,
@@ -212,10 +191,25 @@ class _TasksScreenState extends State<TasksScreen> {
                         _controller.currentFilter != 'TODAS';
 
                     if (tasks.isEmpty) {
-                      return _EmptyTasksWidget(
-                        isFilterActive: isFilterActive,
-                        onClearFilters: () => _controller.resetFilters(),
-                        onAddTask: _addNewTask,
+                      return EmptyStateWidget(
+                        icon: isFilterActive
+                            ? Icons.filter_alt_off_rounded
+                            : Icons.task_alt_rounded,
+                        title: isFilterActive
+                            ? 'Sin coincidencias'
+                            : '¡Todo al día!',
+                        subtitle: isFilterActive
+                            ? 'No hay tareas registradas que coincidan con los filtros seleccionados.'
+                            : 'No tienes tareas pendientes. ¡Aprovecha el tiempo o crea una nueva!',
+                        buttonLabel: isFilterActive
+                            ? 'Limpiar Filtros'
+                            : 'Crear Nueva Tarea',
+                        buttonIcon: isFilterActive
+                            ? Icons.filter_alt_off_rounded
+                            : Icons.add_rounded,
+                        onButtonPressed: isFilterActive
+                            ? () => _controller.resetFilters()
+                            : _addNewTask,
                       );
                     }
 
@@ -273,20 +267,29 @@ class _TasksScreenState extends State<TasksScreen> {
                       completedPercentage: _controller.completionPercentage,
                       completedCount: _controller.completedTasksCount,
                       pendingCount: _controller.pendingTasksCount,
-                    ),
+                    )
+                        .animate()
+                        .fadeIn(duration: 400.ms, curve: Curves.easeOut)
+                        .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
                     const SizedBox(height: 16),
 
                     TaskBarChartCard(
                       lastWeekCount: _controller.lastWeekTasksCount,
                       thisWeekCount: _controller.thisWeekTasksCount,
-                    ),
+                    )
+                        .animate()
+                        .fadeIn(duration: 400.ms, delay: 100.ms, curve: Curves.easeOut)
+                        .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
                     const SizedBox(height: 16),
 
                     EncouragementCard(
                       completedPercentage: _controller.completionPercentage,
                       thisWeekCount: _controller.thisWeekTasksCount,
                       lastWeekCount: _controller.lastWeekTasksCount,
-                    ),
+                    )
+                        .animate()
+                        .fadeIn(duration: 400.ms, delay: 200.ms, curve: Curves.easeOut)
+                        .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
                   ],
                 );
               },
@@ -320,9 +323,10 @@ class _TasksScreenState extends State<TasksScreen> {
           );
         },
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: FloatingActionButton.extended(
         onPressed: _addNewTask,
-        child: const Icon(Icons.add_rounded),
+        icon: const Icon(Icons.add_task_rounded),
+        label: const Text('Agregar Tarea'),
       ),
     );
   }
@@ -404,108 +408,12 @@ class _TasksScreenState extends State<TasksScreen> {
   }
 
   void _showDeleteConfirmation(BuildContext context, String taskId) {
-    showDialog(
+    showDeleteConfirmationDialog(
       context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('Eliminar tarea'),
-          content: const Text(
-            '¿Estás seguro de que deseas eliminar esta tarea? Esta acción no se puede deshacer.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancelar'),
-            ),
-            TextButton(
-              onPressed: () {
-                HapticFeedback.mediumImpact();
-                Navigator.of(dialogContext).pop();
-                _controller.deleteTask(taskId);
-              },
-              style: TextButton.styleFrom(foregroundColor: Colors.red),
-              child: const Text('Eliminar'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _EmptyTasksWidget extends StatelessWidget {
-  final bool isFilterActive;
-  final VoidCallback onClearFilters;
-  final VoidCallback onAddTask;
-
-  const _EmptyTasksWidget({
-    required this.isFilterActive,
-    required this.onClearFilters,
-    required this.onAddTask,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: colorScheme.primaryContainer.withValues(alpha: 0.35),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                isFilterActive ? Icons.filter_alt_off_rounded : Icons.task_alt_rounded,
-                size: 64,
-                color: colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              isFilterActive ? 'Sin coincidencias' : '¡Todo al día!',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              isFilterActive
-                  ? 'No hay tareas registradas que coincidan con los filtros seleccionados.'
-                  : 'No tienes tareas pendientes. ¡Aprovecha el tiempo o crea una nueva!',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colorScheme.onSurfaceVariant,
-                fontSize: 14,
-              ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton.icon(
-              onPressed: () {
-                HapticFeedback.lightImpact();
-                if (isFilterActive) {
-                  onClearFilters();
-                } else {
-                  onAddTask();
-                }
-              },
-              icon: Icon(isFilterActive ? Icons.filter_alt_off_rounded : Icons.add_rounded),
-              label: Text(isFilterActive ? 'Limpiar Filtros' : 'Crear Nueva Tarea'),
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-          ],
-        ),
-      ),
+      title: 'Eliminar tarea',
+      message:
+          '¿Estás seguro de que deseas eliminar esta tarea? Esta acción no se puede deshacer.',
+      onConfirm: () => _controller.deleteTask(taskId),
     );
   }
 }

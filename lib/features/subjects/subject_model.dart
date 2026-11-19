@@ -30,4 +30,29 @@ class SubjectModel {
       icon: icon ?? this.icon,
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'teacher': teacher,
+      'color': color.toARGB32(),
+      'icon': icon.codePoint,
+    };
+  }
+
+  factory SubjectModel.fromJson(Map<String, dynamic> json) {
+    return SubjectModel(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      teacher: (json['teacher'] as String?) ?? '',
+      color: Color(json['color'] as int),
+      icon: _iconFromCodePoint(json['icon'] as int),
+    );
+  }
+
+  static IconData _iconFromCodePoint(int codePoint) {
+    // ignore: non_const_argument_for_const_parameter
+    return IconData(codePoint, fontFamily: 'MaterialIcons');
+  }
 }

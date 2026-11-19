@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../subjects/subject_controller.dart';
 import '../../subjects/subject_model.dart';
@@ -31,6 +32,8 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
   TimeOfDay _endTime = const TimeOfDay(hour: 9, minute: 0);
   final _classroomController = TextEditingController();
   final _teacherController = TextEditingController();
+  int _attendedCount = 0;
+  int _missedCount = 0;
 
   final List<String> _fullDays = [
     'Lunes',
@@ -68,6 +71,8 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
           existing.classroom == 'Sin Aula' ? '' : existing.classroom;
       _teacherController.text =
           existing.teacher == 'Sin Profesor' ? '' : existing.teacher;
+      _attendedCount = existing.attendedCount;
+      _missedCount = existing.missedCount;
     } else {
       _editDayOfWeek = widget.initialDay;
       _selectedDays = {widget.initialDay};
@@ -232,6 +237,8 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
         endTime: _endTime,
         classroom: classroom,
         teacher: teacher,
+        attendedCount: _attendedCount,
+        missedCount: _missedCount,
       );
       widget.scheduleController.updateSchedule(updated);
       Navigator.pop(context);
@@ -250,6 +257,8 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
         endTime: _endTime,
         classroom: classroom,
         teacher: teacher,
+        attendedCount: 0,
+        missedCount: 0,
       );
     }).toList();
 
@@ -288,7 +297,7 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        value: subjects.any((s) => s.name == _selectedSubjectName)
+                        initialValue: subjects.any((s) => s.name == _selectedSubjectName)
                             ? _selectedSubjectName
                             : null,
                         decoration: const InputDecoration(
@@ -358,7 +367,7 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
             // Selector de Día (Dropdown único al editar, selección múltiple al crear)
             if (_isEditing)
               DropdownButtonFormField<int>(
-                value: _editDayOfWeek,
+                initialValue: _editDayOfWeek,
                 decoration: const InputDecoration(
                   labelText: 'Día de la semana',
                   border: OutlineInputBorder(),
@@ -493,6 +502,201 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                 prefixIcon: Icon(Icons.person_outline),
               ),
             ),
+            if (_isEditing) ...[
+              const Divider(height: 28),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerHighest
+                      .withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .outlineVariant
+                        .withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.fact_check_outlined,
+                              size: 18,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            const SizedBox(width: 6),
+                            const Text(
+                              'Control de Asistencia',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                        TextButton.icon(
+                          onPressed: () {
+                            HapticFeedback.lightImpact();
+                            setState(() {
+                              _attendedCount = 0;
+                              _missedCount = 0;
+                            });
+                          },
+                          icon: const Icon(Icons.refresh_rounded, size: 14),
+                          label: const Text(
+                            'Reiniciar',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.green.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: Colors.green.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Asistidas:',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.green,
+                                  ),
+                                ),
+                                Row(
+                                  children: [
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.remove_circle_outline,
+                                        size: 18,
+                                        color: Colors.green,
+                                      ),
+                                      onPressed: _attendedCount > 0
+                                          ? () => setState(
+                                              () => _attendedCount--)
+                                          : null,
+                                    ),
+                                    Text(
+                                      '$_attendedCount',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.add_circle_outline,
+                                        size: 18,
+                                        color: Colors.green,
+                                      ),
+                                      onPressed: () => setState(
+                                          () => _attendedCount++),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.redAccent.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: Colors.redAccent.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Faltas:',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.redAccent,
+                                  ),
+                                ),
+                                Row(
+                                  children: [
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.remove_circle_outline,
+                                        size: 18,
+                                        color: Colors.redAccent,
+                                      ),
+                                      onPressed: _missedCount > 0
+                                          ? () => setState(
+                                              () => _missedCount--)
+                                          : null,
+                                    ),
+                                    Text(
+                                      '$_missedCount',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.add_circle_outline,
+                                        size: 18,
+                                        color: Colors.redAccent,
+                                      ),
+                                      onPressed: () =>
+                                          setState(() => _missedCount++),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
 
             ElevatedButton.icon(
