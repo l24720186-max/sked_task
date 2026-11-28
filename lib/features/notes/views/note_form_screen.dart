@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../note_controller.dart';
 import '../note_model.dart';
+import '../note_rich_text.dart';
+import 'widgets/note_format_toolbar.dart';
 import '../../subjects/subject_controller.dart';
 
 class NoteFormScreen extends StatefulWidget {
@@ -28,7 +30,8 @@ class NoteFormScreen extends StatefulWidget {
 class _NoteFormScreenState extends State<NoteFormScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleCtrl;
-  late final TextEditingController _contentCtrl;
+  late final RichNoteEditingController _contentCtrl;
+  final FocusNode _contentFocus = FocusNode();
 
   String? _selectedSubjectId;
   String? _selectedFolderId;
@@ -41,7 +44,7 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
     super.initState();
     final note = widget.noteToEdit;
     _titleCtrl = TextEditingController(text: note?.title ?? '');
-    _contentCtrl = TextEditingController(text: note?.content ?? '');
+    _contentCtrl = RichNoteEditingController(text: note?.content ?? '');
     _selectedSubjectId = note?.subjectId ?? widget.initialSubjectId;
     _selectedFolderId = note?.folderId ?? widget.initialFolderId;
     _isPinned = note?.isPinned ?? false;
@@ -51,15 +54,16 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
   void dispose() {
     _titleCtrl.dispose();
     _contentCtrl.dispose();
+    _contentFocus.dispose();
     super.dispose();
   }
 
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedSubjectId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Selecciona una materia.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Selecciona una materia.')));
       return;
     }
 
@@ -127,9 +131,7 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
             // ── Materia ────────────────────────────────────────────────
             Text(
               'Materia',
-              style: Theme.of(context)
-                  .textTheme
-                  .labelLarge
+              style: Theme.of(context).textTheme.labelLarge
                   ?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
@@ -161,12 +163,15 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: isSelected
                             ? s.color.withValues(alpha: 0.2)
-                            : colorScheme.surfaceContainerHighest
-                                .withValues(alpha: 0.5),
+                            : colorScheme.surfaceContainerHighest.withValues(
+                                alpha: 0.5,
+                              ),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
                           color: isSelected
@@ -200,9 +205,7 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
             // ── Carpeta ────────────────────────────────────────────────
             Text(
               'Carpeta (opcional)',
-              style: Theme.of(context)
-                  .textTheme
-                  .labelLarge
+              style: Theme.of(context).textTheme.labelLarge
                   ?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
@@ -210,13 +213,17 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
               Text(
                 'Selecciona una materia para ver sus carpetas.',
                 style: TextStyle(
-                    color: colorScheme.onSurfaceVariant, fontSize: 13),
+                  color: colorScheme.onSurfaceVariant,
+                  fontSize: 13,
+                ),
               )
             else if (foldersForSubject.isEmpty)
               Text(
                 'Sin carpetas en esta materia. La nota se guardará suelta.',
                 style: TextStyle(
-                    color: colorScheme.onSurfaceVariant, fontSize: 13),
+                  color: colorScheme.onSurfaceVariant,
+                  fontSize: 13,
+                ),
               )
             else
               DropdownButtonFormField<String?>(
@@ -227,7 +234,9 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 12),
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                 ),
                 hint: const Text('Sin carpeta (nota suelta)'),
                 items: [
@@ -264,23 +273,47 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
             const SizedBox(height: 16),
 
             // ── Contenido ──────────────────────────────────────────────
-            TextFormField(
-              controller: _contentCtrl,
-              decoration: InputDecoration(
-                labelText: 'Contenido',
-                alignLabelWithHint: true,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                prefixIcon: const Padding(
-                  padding: EdgeInsets.only(bottom: 100),
-                  child: Icon(Icons.notes_rounded),
-                ),
+            Container(
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colorScheme.outline),
               ),
-              maxLines: 10,
-              minLines: 5,
-              textCapitalization: TextCapitalization.sentences,
-              keyboardType: TextInputType.multiline,
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    color: colorScheme.surfaceContainer,
+                    child: NoteFormatToolbar(
+                      controller: _contentCtrl,
+                      focusNode: _contentFocus,
+                    ),
+                  ),
+                  Divider(height: 1, color: colorScheme.outlineVariant),
+                  TextField(
+                    controller: _contentCtrl,
+                    focusNode: _contentFocus,
+                    decoration: const InputDecoration(
+                      hintText: 'Escribe el contenido de tu nota…',
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.all(14),
+                    ),
+                    maxLines: 14,
+                    minLines: 7,
+                    textCapitalization: TextCapitalization.sentences,
+                    keyboardType: TextInputType.multiline,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Selecciona texto y usa la barra para darle formato.',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 16),
 
@@ -301,7 +334,9 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
                   color: _isPinned ? colorScheme.primary : null,
                 ),
                 title: const Text('Marcar como importante'),
-                subtitle: const Text('Aparecerá destacada al inicio de la lista'),
+                subtitle: const Text(
+                  'Aparecerá destacada al inicio de la lista',
+                ),
                 value: _isPinned,
                 onChanged: (val) {
                   HapticFeedback.selectionClick();

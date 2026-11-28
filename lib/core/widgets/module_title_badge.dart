@@ -7,11 +7,7 @@ class ModuleTitleBadge extends StatelessWidget {
   final IconData icon;
   final String title;
 
-  const ModuleTitleBadge({
-    super.key,
-    required this.icon,
-    required this.title,
-  });
+  const ModuleTitleBadge({super.key, required this.icon, required this.title});
 
   @override
   Widget build(BuildContext context) {
@@ -22,18 +18,12 @@ class ModuleTitleBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: colorScheme.primaryContainer.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: colorScheme.primary.withValues(alpha: 0.2),
-        ),
+        border: Border.all(color: colorScheme.primary.withValues(alpha: 0.2)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            icon,
-            color: colorScheme.onPrimaryContainer,
-            size: 22,
-          ),
+          Icon(icon, color: colorScheme.onPrimaryContainer, size: 22),
           const SizedBox(width: 8),
           Text(
             title,

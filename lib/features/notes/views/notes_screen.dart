@@ -8,6 +8,7 @@ import '../../../core/widgets/module_title_badge.dart';
 import '../../subjects/subject_controller.dart';
 import '../note_controller.dart';
 import '../note_model.dart';
+import '../note_rich_text.dart';
 import 'note_form_screen.dart';
 
 class NotesScreen extends StatefulWidget {
@@ -721,7 +722,7 @@ class _NotesScreenState extends State<NotesScreen> {
               ),
               if (note.content.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(
+                RichNoteText(
                   note.content,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,

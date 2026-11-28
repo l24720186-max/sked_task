@@ -86,15 +86,17 @@ class BackupStorageService {
 
   Future<void> saveSubjectsLocally() async {
     final prefs = await SharedPreferences.getInstance();
-    final jsonList =
-        _subjectController.subjects.map((s) => s.toJson()).toList();
+    final jsonList = _subjectController.subjects
+        .map((s) => s.toJson())
+        .toList();
     await prefs.setString(_keySubjects, jsonEncode(jsonList));
   }
 
   Future<void> saveSchedulesLocally() async {
     final prefs = await SharedPreferences.getInstance();
-    final jsonList =
-        _scheduleController.schedules.map((s) => s.toJson()).toList();
+    final jsonList = _scheduleController.schedules
+        .map((s) => s.toJson())
+        .toList();
     await prefs.setString(_keySchedules, jsonEncode(jsonList));
   }
 
@@ -106,8 +108,7 @@ class BackupStorageService {
 
   Future<void> saveNotesLocally() async {
     final prefs = await SharedPreferences.getInstance();
-    final foldersList =
-        _noteController.folders.map((f) => f.toJson()).toList();
+    final foldersList = _noteController.folders.map((f) => f.toJson()).toList();
     final notesList = _noteController.notes.map((n) => n.toJson()).toList();
     await prefs.setString(_keyNoteFolders, jsonEncode(foldersList));
     await prefs.setString(_keyNotes, jsonEncode(notesList));
@@ -182,8 +183,9 @@ class BackupStorageService {
       'version': 1,
       'exportedAt': DateTime.now().toIso8601String(),
       'subjects': _subjectController.subjects.map((s) => s.toJson()).toList(),
-      'schedules':
-          _scheduleController.schedules.map((s) => s.toJson()).toList(),
+      'schedules': _scheduleController.schedules
+          .map((s) => s.toJson())
+          .toList(),
       'tasks': _taskController.tasks.map((t) => t.toJson()).toList(),
       'noteFolders': _noteController.folders.map((f) => f.toJson()).toList(),
       'notes': _noteController.notes.map((n) => n.toJson()).toList(),
@@ -199,7 +201,19 @@ class BackupStorageService {
     return 'sked_task_respaldo_$y-$m-$d.json';
   }
 
-  Future<bool> exportBackup(BuildContext context) async {
+  bool get _isMobile => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  /// Exporta el respaldo completo.
+  ///
+  /// * [viaShareSheet] = false: abre el selector nativo "Guardar como". En
+  ///   Android permite elegir Google Drive (u otro proveedor de documentos) y
+  ///   en iOS la app Archivos / iCloud Drive.
+  /// * [viaShareSheet] = true (solo móvil): abre el menú de compartir del
+  ///   sistema con el archivo .json adjunto.
+  Future<bool> exportBackup(
+    BuildContext context, {
+    bool viaShareSheet = false,
+  }) async {
     try {
       final jsonString = generateBackupJsonString();
       final fileName = _generateFileName();
@@ -210,7 +224,7 @@ class BackupStorageService {
           ? box.localToGlobal(Offset.zero) & box.size
           : null;
 
-      if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+      if (viaShareSheet && _isMobile) {
         final tempDir = await getTemporaryDirectory();
         final filePath = '${tempDir.path}/$fileName';
         final file = File(filePath);
@@ -230,36 +244,36 @@ class BackupStorageService {
           ),
         );
         return true;
-      } else {
-        final bytes = Uint8List.fromList(utf8.encode(jsonString));
-        final saveUri = await FilePicker.saveFile(
-          dialogTitle: 'Guardar Respaldo de Sked & Task',
-          fileName: fileName,
-          bytes: bytes,
-          mimeType: 'application/json',
-        );
-
-        if (saveUri == null) {
-          // El usuario canceló la selección de ruta sin mostrar error
-          return false;
-        }
-
-        final displayPath = saveUri.scheme == 'file'
-            ? saveUri.toFilePath()
-            : saveUri.toString();
-
-        if (context.mounted) {
-          toastification.show(
-            context: context,
-            type: ToastificationType.success,
-            style: ToastificationStyle.flat,
-            title: const Text('Respaldo exportado exitosamente'),
-            description: Text(displayPath),
-            autoCloseDuration: const Duration(seconds: 4),
-          );
-        }
-        return true;
       }
+
+      final bytes = Uint8List.fromList(utf8.encode(jsonString));
+      final saveUri = await FilePicker.saveFile(
+        dialogTitle: 'Guardar Respaldo de Sked & Task',
+        fileName: fileName,
+        bytes: bytes,
+        mimeType: 'application/json',
+      );
+
+      if (saveUri == null) {
+        // El usuario canceló la selección de ruta sin mostrar error
+        return false;
+      }
+
+      final displayPath = saveUri.scheme == 'file'
+          ? saveUri.toFilePath()
+          : 'Guardado en la ubicación seleccionada';
+
+      if (context.mounted) {
+        toastification.show(
+          context: context,
+          type: ToastificationType.success,
+          style: ToastificationStyle.flat,
+          title: const Text('Respaldo exportado exitosamente'),
+          description: Text(displayPath),
+          autoCloseDuration: const Duration(seconds: 4),
+        );
+      }
+      return true;
     } catch (e) {
       if (context.mounted) {
         toastification.show(
@@ -277,7 +291,82 @@ class BackupStorageService {
 
   // ─── Importar Respaldo (.json) ────────────────────────────────────────────
 
-  Future<bool> importBackup(BuildContext context) async {
+  /// Valida y convierte el contenido de un respaldo. No modifica ningún
+  /// controlador: si algo está corrupto se lanza [FormatException] y los
+  /// datos actuales quedan intactos.
+  static BackupData parseBackup(String content) {
+    if (content.trim().isEmpty) {
+      throw const FormatException('El archivo seleccionado está vacío.');
+    }
+
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(content);
+    } on FormatException {
+      throw const FormatException(
+        'El archivo no es un JSON válido o está dañado.',
+      );
+    }
+
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException(
+        'El archivo no tiene el formato de un respaldo de Sked & Task.',
+      );
+    }
+    if (decoded['app'] != 'sked_task') {
+      throw const FormatException(
+        'El archivo no es un respaldo válido de Sked & Task.',
+      );
+    }
+    final version = decoded['version'];
+    if (version is int && version > 1) {
+      throw const FormatException(
+        'El respaldo proviene de una versión más reciente de la app. '
+        'Actualiza Sked & Task para importarlo.',
+      );
+    }
+
+    List<T> parseList<T>(
+      String key,
+      String label,
+      T Function(Map<String, dynamic>) fromJson,
+    ) {
+      final raw = decoded[key];
+      if (raw == null) return <T>[];
+      if (raw is! List) {
+        throw FormatException('La sección "$label" del respaldo está dañada.');
+      }
+      final result = <T>[];
+      for (var i = 0; i < raw.length; i++) {
+        try {
+          result.add(fromJson(raw[i] as Map<String, dynamic>));
+        } catch (_) {
+          throw FormatException(
+            'El registro ${i + 1} de "$label" está dañado o incompleto.',
+          );
+        }
+      }
+      return result;
+    }
+
+    return BackupData(
+      subjects: parseList('subjects', 'Materias', SubjectModel.fromJson),
+      schedules: parseList('schedules', 'Horarios', ScheduleModel.fromJson),
+      tasks: parseList('tasks', 'Tareas', TasksModel.fromJson),
+      folders: parseList(
+        'noteFolders',
+        'Carpetas de notas',
+        NoteFolderModel.fromJson,
+      ),
+      notes: parseList('notes', 'Notas', NoteModel.fromJson),
+      exportedAt: DateTime.tryParse('${decoded['exportedAt']}'),
+    );
+  }
+
+  /// Abre el selector nativo de archivos (incluye Google Drive en Android e
+  /// iCloud Drive en iOS) y valida el respaldo elegido. Devuelve `null` si el
+  /// usuario cancela o si el archivo no es válido (mostrando el motivo).
+  Future<BackupData?> pickAndValidateBackup(BuildContext context) async {
     try {
       final pickedFiles = await FilePicker.pickFiles(
         dialogTitle: 'Seleccionar respaldo (.json)',
@@ -286,88 +375,58 @@ class BackupStorageService {
       );
 
       if (pickedFiles.isEmpty) {
-        return false;
+        return null;
       }
 
       final content = await pickedFiles.first.xFile.readAsString();
-
-      if (content.trim().isEmpty) {
-        throw Exception('El archivo seleccionado está vacío.');
-      }
-
-      final Map<String, dynamic> data = jsonDecode(content);
-
-      if (data['app'] != 'sked_task') {
-        throw Exception(
-          'El archivo no es un respaldo válido de Sked & Task.',
-        );
-      }
-
-      _isSyncing = true;
-      try {
-        final subjectsData = (data['subjects'] as List<dynamic>?) ?? [];
-        final subjects = subjectsData
-            .map((e) => SubjectModel.fromJson(e as Map<String, dynamic>))
-            .toList();
-        _subjectController.setSubjects(subjects);
-
-        final schedulesData = (data['schedules'] as List<dynamic>?) ?? [];
-        final schedules = schedulesData
-            .map((e) => ScheduleModel.fromJson(e as Map<String, dynamic>))
-            .toList();
-        _scheduleController.setSchedules(schedules);
-
-        final tasksData = (data['tasks'] as List<dynamic>?) ?? [];
-        final tasks = tasksData
-            .map((e) => TasksModel.fromJson(e as Map<String, dynamic>))
-            .toList();
-        _taskController.setTasks(tasks);
-
-        final foldersData = (data['noteFolders'] as List<dynamic>?) ?? [];
-        final folders = foldersData
-            .map((e) => NoteFolderModel.fromJson(e as Map<String, dynamic>))
-            .toList();
-
-        final notesData = (data['notes'] as List<dynamic>?) ?? [];
-        final notes = notesData
-            .map((e) => NoteModel.fromJson(e as Map<String, dynamic>))
-            .toList();
-
-        _noteController.setFoldersAndNotes(folders: folders, notes: notes);
-
-        await saveSubjectsLocally();
-        await saveSchedulesLocally();
-        await saveTasksLocally();
-        await saveNotesLocally();
-      } finally {
-        _isSyncing = false;
-      }
-
-      if (context.mounted) {
-        toastification.show(
-          context: context,
-          type: ToastificationType.success,
-          style: ToastificationStyle.flat,
-          title: const Text('Respaldo restaurado con éxito'),
-          description: const Text(
-            'Se han recuperado todas tus materias, horarios, tareas y notas.',
-          ),
-          autoCloseDuration: const Duration(seconds: 4),
-        );
-      }
-      return true;
+      return parseBackup(content);
     } catch (e) {
+      final message = e is FormatException ? e.message : '$e';
       if (context.mounted) {
         toastification.show(
           context: context,
           type: ToastificationType.error,
           style: ToastificationStyle.flat,
-          title: const Text('Error al importar respaldo'),
-          description: Text('$e'),
-          autoCloseDuration: const Duration(seconds: 4),
+          title: const Text('No se pudo importar el respaldo'),
+          description: Text(message),
+          autoCloseDuration: const Duration(seconds: 5),
         );
       }
-      return false;
+      return null;
+    }
+  }
+
+  /// Reemplaza los datos actuales por los de un respaldo ya validado.
+  Future<void> applyBackup(BuildContext context, BackupData data) async {
+    _isSyncing = true;
+    try {
+      _subjectController.setSubjects(data.subjects);
+      _scheduleController.setSchedules(data.schedules);
+      _taskController.setTasks(data.tasks);
+      _noteController.setFoldersAndNotes(
+        folders: data.folders,
+        notes: data.notes,
+      );
+
+      await saveSubjectsLocally();
+      await saveSchedulesLocally();
+      await saveTasksLocally();
+      await saveNotesLocally();
+    } finally {
+      _isSyncing = false;
+    }
+
+    if (context.mounted) {
+      toastification.show(
+        context: context,
+        type: ToastificationType.success,
+        style: ToastificationStyle.flat,
+        title: const Text('Respaldo restaurado con éxito'),
+        description: const Text(
+          'Se han recuperado todas tus materias, horarios, tareas y notas.',
+        ),
+        autoCloseDuration: const Duration(seconds: 4),
+      );
     }
   }
 
@@ -391,4 +450,23 @@ class BackupStorageService {
       _isSyncing = false;
     }
   }
+}
+
+/// Contenido de un respaldo ya validado, listo para aplicarse.
+class BackupData {
+  final List<SubjectModel> subjects;
+  final List<ScheduleModel> schedules;
+  final List<TasksModel> tasks;
+  final List<NoteFolderModel> folders;
+  final List<NoteModel> notes;
+  final DateTime? exportedAt;
+
+  const BackupData({
+    required this.subjects,
+    required this.schedules,
+    required this.tasks,
+    required this.folders,
+    required this.notes,
+    this.exportedAt,
+  });
 }

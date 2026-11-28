@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -30,6 +32,9 @@ class SubjectScreen extends StatefulWidget {
 }
 
 class _SubjectScreenState extends State<SubjectScreen> {
+  /// En pantallas angostas: false = lista de materias, true = resumen.
+  bool _showSummary = false;
+
   final List<Color> _availableColors = const [
     Colors.blue,
     Colors.indigo,
@@ -55,6 +60,10 @@ class _SubjectScreenState extends State<SubjectScreen> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isMobile = MediaQuery.sizeOf(context).width < 720;
+    // En móvil el botón flotante solo aparece en la lista de materias;
+    // en pantallas anchas pasa a la barra superior para no tapar el panel.
+    final showFab = isMobile && !_showSummary;
 
     return Scaffold(
       appBar: AppBar(
@@ -64,6 +73,20 @@ class _SubjectScreenState extends State<SubjectScreen> {
         ),
         centerTitle: false,
         elevation: 0,
+        actions: [
+          if (!isMobile)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: FilledButton.tonalIcon(
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  _showSubjectDialog();
+                },
+                icon: const Icon(Icons.bookmark_add_rounded),
+                label: const Text('Agregar Materia'),
+              ),
+            ),
+        ],
       ),
       body: ListenableBuilder(
         listenable: Listenable.merge([
@@ -78,8 +101,16 @@ class _SubjectScreenState extends State<SubjectScreen> {
 
           int linkedCount = 0;
           for (final s in subjects) {
-            final hasTask = tasks.any((t) => t.subjectId.trim().toLowerCase() == s.name.trim().toLowerCase());
-            final hasSchedule = schedules.any((sch) => sch.subjectId.trim().toLowerCase() == s.name.trim().toLowerCase());
+            final hasTask = tasks.any(
+              (t) =>
+                  t.subjectId.trim().toLowerCase() ==
+                  s.name.trim().toLowerCase(),
+            );
+            final hasSchedule = schedules.any(
+              (sch) =>
+                  sch.subjectId.trim().toLowerCase() ==
+                  s.name.trim().toLowerCase(),
+            );
             if (hasTask || hasSchedule) {
               linkedCount++;
             }
@@ -89,14 +120,16 @@ class _SubjectScreenState extends State<SubjectScreen> {
               ? EmptyStateWidget(
                   icon: Icons.menu_book_rounded,
                   title: 'Sin materias registradas',
-                  subtitle:
-                      'Agrega tus asignaturas para organizarte mejor y relacionarlas con tus tareas.',
+                  subtitle: 'Agrega tus asignaturas para organizarte mejor y relacionarlas con tus tareas.',
                   buttonLabel: 'Agregar Materia',
                   buttonIcon: Icons.add_rounded,
                   onButtonPressed: () => _showSubjectDialog(),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   itemCount: subjects.length,
                   itemBuilder: (context, index) {
                     final subject = subjects[index];
@@ -108,7 +141,9 @@ class _SubjectScreenState extends State<SubjectScreen> {
                         color: Theme.of(context).cardColor,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+                          color: colorScheme.outlineVariant.withValues(
+                            alpha: 0.3,
+                          ),
                         ),
                         boxShadow: [
                           BoxShadow(
@@ -120,7 +155,9 @@ class _SubjectScreenState extends State<SubjectScreen> {
                       ),
                       child: ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: subject.color.withValues(alpha: 0.18),
+                          backgroundColor: subject.color.withValues(
+                            alpha: 0.18,
+                          ),
                           child: Icon(subject.icon, color: subject.color),
                         ),
                         title: Text(
@@ -175,8 +212,8 @@ class _SubjectScreenState extends State<SubjectScreen> {
                                   title: 'Eliminar materia',
                                   message:
                                       '¿Estás seguro de que deseas eliminar la materia "${subject.name}"? Esta acción no se puede deshacer.',
-                                  onConfirm: () =>
-                                      widget.controller.deleteSubject(subject.id),
+                                  onConfirm: () => widget.controller
+                                      .deleteSubject(subject.id),
                                 );
                               },
                             ),
@@ -190,10 +227,13 @@ class _SubjectScreenState extends State<SubjectScreen> {
           final summarySection = Container(
             color: colorScheme.primaryContainer.withValues(alpha: 0.1),
             child: ListView(
-              padding: const EdgeInsets.all(12.0),
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 10,
+                    horizontal: 14,
+                  ),
                   decoration: BoxDecoration(
                     color: colorScheme.primary,
                     borderRadius: BorderRadius.circular(12),
@@ -201,11 +241,16 @@ class _SubjectScreenState extends State<SubjectScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.analytics_outlined, color: Colors.white, size: 20),
+                      const Icon(
+                        Icons.analytics_outlined,
+                        color: Colors.white,
+                        size: 20,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Panel de Materias',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
                             ),
@@ -216,84 +261,125 @@ class _SubjectScreenState extends State<SubjectScreen> {
                 const SizedBox(height: 16),
 
                 SubjectSummaryCard(
-                  totalSubjects: subjects.length,
-                  linkedCount: linkedCount,
-                  unlinkedCount: subjects.length - linkedCount,
-                )
+                      totalSubjects: subjects.length,
+                      linkedCount: linkedCount,
+                      unlinkedCount: subjects.length - linkedCount,
+                    )
                     .animate()
                     .fadeIn(duration: 400.ms, curve: Curves.easeOut)
-                    .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
+                    .slideY(
+                      begin: 0.1,
+                      end: 0,
+                      duration: 400.ms,
+                      curve: Curves.easeOut,
+                    ),
                 const SizedBox(height: 16),
 
                 SubjectActivityBarChartCard(
-                  subjects: subjects,
-                  tasks: tasks,
-                  schedules: schedules,
-                )
+                      subjects: subjects,
+                      tasks: tasks,
+                      schedules: schedules,
+                    )
                     .animate()
-                    .fadeIn(duration: 400.ms, delay: 100.ms, curve: Curves.easeOut)
-                    .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
+                    .fadeIn(
+                      duration: 400.ms,
+                      delay: 100.ms,
+                      curve: Curves.easeOut,
+                    )
+                    .slideY(
+                      begin: 0.1,
+                      end: 0,
+                      duration: 400.ms,
+                      curve: Curves.easeOut,
+                    ),
                 const SizedBox(height: 16),
 
                 SubjectEncouragementCard(
-                  totalSubjects: subjects.length,
-                  linkedCount: linkedCount,
-                )
+                      totalSubjects: subjects.length,
+                      linkedCount: linkedCount,
+                    )
                     .animate()
-                    .fadeIn(duration: 400.ms, delay: 200.ms, curve: Curves.easeOut)
-                    .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
+                    .fadeIn(
+                      duration: 400.ms,
+                      delay: 200.ms,
+                      curve: Curves.easeOut,
+                    )
+                    .slideY(
+                      begin: 0.1,
+                      end: 0,
+                      duration: 400.ms,
+                      curve: Curves.easeOut,
+                    ),
               ],
             ),
           );
 
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final isMobile = constraints.maxWidth < 720;
-
-              if (isMobile) {
-                return Column(
-                  children: [
-                    Expanded(child: subjectsSection),
-                    ExpansionTile(
-                      title: const Text(
-                        '📊 Ver Resumen de Materias',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                      children: [
-                        SizedBox(
-                          height: 320,
-                          child: summarySection,
+          if (isMobile) {
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(
+                          value: false,
+                          icon: Icon(Icons.list_alt_rounded),
+                          label: Text('Materias'),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          icon: Icon(Icons.pie_chart_rounded),
+                          label: Text('Resumen'),
                         ),
                       ],
+                      selected: {_showSummary},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (sel) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _showSummary = sel.first);
+                      },
                     ),
-                  ],
-                );
-              }
-
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 2, child: subjectsSection),
-                  VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: colorScheme.outlineVariant.withValues(alpha: 0.3),
                   ),
-                  Expanded(flex: 1, child: summarySection),
-                ],
-              );
-            },
+                ),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: KeyedSubtree(
+                      key: ValueKey<bool>(_showSummary),
+                      child: _showSummary ? summarySection : subjectsSection,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 2, child: subjectsSection),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+              ),
+              Expanded(flex: 1, child: summarySection),
+            ],
           );
         },
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          HapticFeedback.lightImpact();
-          _showSubjectDialog();
-        },
-        icon: const Icon(Icons.bookmark_add_rounded),
-        label: const Text('Agregar Materia'),
-      ),
+      floatingActionButton: showFab
+          ? FloatingActionButton.extended(
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                _showSubjectDialog();
+              },
+              icon: const Icon(Icons.bookmark_add_rounded),
+              label: const Text('Agregar Materia'),
+            )
+          : null,
     );
   }
 
@@ -301,7 +387,9 @@ class _SubjectScreenState extends State<SubjectScreen> {
   void _showAddTaskForSubjectDialog(SubjectModel subject) {
     if (widget.taskController == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('El controlador de tareas no está configurado.')),
+        const SnackBar(
+          content: Text('El controlador de tareas no está configurado.'),
+        ),
       );
       return;
     }
@@ -373,7 +461,9 @@ class _SubjectScreenState extends State<SubjectScreen> {
                           context: context,
                           initialDate: selectedDate,
                           firstDate: DateTime.now(),
-                          lastDate: DateTime.now().add(const Duration(days: 365)),
+                          lastDate: DateTime.now().add(
+                            const Duration(days: 365),
+                          ),
                         );
                         if (picked != null) {
                           setDialogState(() => selectedDate = picked);
@@ -571,6 +661,9 @@ class SubjectSummaryCard extends StatelessWidget {
   final int linkedCount;
   final int unlinkedCount;
 
+  static const Color activeColor = Color(0xFF43A047);
+  static const Color inactiveColor = Color(0xFFFFA726);
+
   const SubjectSummaryCard({
     super.key,
     required this.totalSubjects,
@@ -580,14 +673,19 @@ class SubjectSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double targetValue = totalSubjects == 0 ? 0.0 : (linkedCount / totalSubjects) * 100;
     final colorScheme = Theme.of(context).colorScheme;
+    final activePct = totalSubjects == 0
+        ? 0
+        : (linkedCount / totalSubjects * 100).round();
+    final inactivePct = totalSubjects == 0 ? 0 : 100 - activePct;
 
     return Card(
       elevation: 0.5,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.3)),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -602,79 +700,229 @@ class SubjectSummaryCard extends StatelessWidget {
               child: Text(
                 'Resumen de Materias',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onPrimaryContainer,
-                    ),
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onPrimaryContainer,
+                ),
               ),
             ),
-            const SizedBox(height: 14),
-
-            TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: 0, end: targetValue),
-              duration: const Duration(milliseconds: 800),
-              curve: Curves.easeOutBack,
-              builder: (context, value, child) {
-                final double scaleFactor = totalSubjects == 0 ? 0.9 : 0.9 + (value / 1000);
-
-                return AnimatedScale(
-                  scale: scaleFactor,
-                  duration: const Duration(milliseconds: 300),
-                  child: SizedBox(
-                    height: 100,
-                    width: 100,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        SizedBox(
-                          height: 90,
-                          width: 90,
-                          child: CircularProgressIndicator(
-                            value: totalSubjects == 0 ? 0 : value / 100,
-                            strokeWidth: 12,
-                            backgroundColor: colorScheme.surfaceContainerHighest,
-                            color: Colors.green,
-                          ),
-                        ),
-                        Text(
-                          '${value.toInt()}%',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.primary,
-                          ),
-                        ),
-                      ],
+            const SizedBox(height: 16),
+            if (totalSubjects == 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.pie_chart_outline_rounded,
+                      size: 48,
+                      color: colorScheme.outline,
                     ),
-                  ),
-                );
-              },
-            ),
-
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                _buildLegend(colorScheme.primary, 'Total ($totalSubjects)'),
-                _buildLegend(Colors.green, 'Con actividad ($linkedCount)'),
-                _buildLegend(Colors.orange, 'Sin actividad ($unlinkedCount)'),
-              ],
-            ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Agrega materias para ver su actividad.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: colorScheme.onSurfaceVariant,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 900),
+                curve: Curves.easeOutCubic,
+                builder: (context, progress, _) {
+                  return SizedBox(
+                    height: 150,
+                    width: 150,
+                    child: CustomPaint(
+                      painter: _ActivityPiePainter(
+                        active: linkedCount,
+                        inactive: unlinkedCount,
+                        progress: progress,
+                        activeColor: activeColor,
+                        inactiveColor: inactiveColor,
+                        borderColor: Theme.of(context).cardColor,
+                        labelStyle: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          shadows: [
+                            Shadow(color: Colors.black26, blurRadius: 3),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+              _buildLegend(
+                context,
+                color: activeColor,
+                label: 'Con actividad',
+                count: linkedCount,
+                percent: activePct,
+              ),
+              const SizedBox(height: 8),
+              _buildLegend(
+                context,
+                color: inactiveColor,
+                label: 'Sin actividad',
+                count: unlinkedCount,
+                percent: inactivePct,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Total: $totalSubjects ${totalSubjects == 1 ? 'materia' : 'materias'}',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _buildLegend(Color color, String text) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        const SizedBox(width: 4),
-        Text(text, style: const TextStyle(fontSize: 10)),
-      ],
+  Widget _buildLegend(
+    BuildContext context, {
+    required Color color,
+    required String label,
+    required int count,
+    required int percent,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+          Text(
+            '$count · $percent%',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              color: colorScheme.onSurface,
+            ),
+          ),
+        ],
+      ),
     );
   }
+}
+
+/// Gráfica de pastel de dos rebanadas: con actividad vs sin actividad.
+class _ActivityPiePainter extends CustomPainter {
+  final int active;
+  final int inactive;
+  final double progress;
+  final Color activeColor;
+  final Color inactiveColor;
+  final Color borderColor;
+  final TextStyle labelStyle;
+
+  _ActivityPiePainter({
+    required this.active,
+    required this.inactive,
+    required this.progress,
+    required this.activeColor,
+    required this.inactiveColor,
+    required this.borderColor,
+    required this.labelStyle,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final total = active + inactive;
+    if (total == 0) return;
+
+    final center = size.center(Offset.zero);
+    final radius = math.min(size.width, size.height) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    const startAngle = -math.pi / 2;
+    final fullSweep = 2 * math.pi * progress;
+
+    final slices = [
+      (value: active, color: activeColor),
+      (value: inactive, color: inactiveColor),
+    ];
+
+    var angle = startAngle;
+    for (final slice in slices) {
+      if (slice.value == 0) continue;
+      final sweep = fullSweep * slice.value / total;
+      canvas.drawArc(rect, angle, sweep, true, Paint()..color = slice.color);
+      angle += sweep;
+    }
+
+    // Separador entre rebanadas cuando ambas existen.
+    if (active > 0 && inactive > 0) {
+      final border = Paint()
+        ..color = borderColor
+        ..strokeWidth = 2.5
+        ..style = PaintingStyle.stroke;
+      var a = startAngle;
+      for (final slice in slices) {
+        canvas.drawLine(
+          center,
+          center + Offset(math.cos(a), math.sin(a)) * radius,
+          border,
+        );
+        a += fullSweep * slice.value / total;
+      }
+    }
+
+    // Etiquetas de porcentaje sobre cada rebanada.
+    if (progress < 0.95) return;
+    var labelAngle = startAngle;
+    for (final slice in slices) {
+      final fraction = slice.value / total;
+      final sweep = 2 * math.pi * fraction;
+      if (fraction >= 0.08) {
+        final mid = labelAngle + sweep / 2;
+        final distance = fraction == 1 ? 0.0 : radius * 0.58;
+        final pos = center + Offset(math.cos(mid), math.sin(mid)) * distance;
+        final tp = TextPainter(
+          text: TextSpan(
+            text: '${(fraction * 100).round()}%',
+            style: labelStyle,
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
+      }
+      labelAngle += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ActivityPiePainter old) =>
+      old.active != active ||
+      old.inactive != inactive ||
+      old.progress != progress ||
+      old.activeColor != activeColor ||
+      old.inactiveColor != inactiveColor ||
+      old.borderColor != borderColor;
 }
 
 class SubjectActivityBarChartCard extends StatelessWidget {
@@ -695,8 +943,19 @@ class SubjectActivityBarChartCard extends StatelessWidget {
 
     int maxCount = 0;
     for (final s in subjects) {
-      final tCount = tasks.where((t) => t.subjectId.trim().toLowerCase() == s.name.trim().toLowerCase()).length;
-      final scCount = schedules.where((sc) => sc.subjectId.trim().toLowerCase() == s.name.trim().toLowerCase()).length;
+      final tCount = tasks
+          .where(
+            (t) =>
+                t.subjectId.trim().toLowerCase() == s.name.trim().toLowerCase(),
+          )
+          .length;
+      final scCount = schedules
+          .where(
+            (sc) =>
+                sc.subjectId.trim().toLowerCase() ==
+                s.name.trim().toLowerCase(),
+          )
+          .length;
       final total = tCount + scCount;
       if (total > maxCount) maxCount = total;
     }
@@ -706,7 +965,9 @@ class SubjectActivityBarChartCard extends StatelessWidget {
       elevation: 0.5,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.3)),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -721,9 +982,9 @@ class SubjectActivityBarChartCard extends StatelessWidget {
               child: Text(
                 'Distribución de Actividades',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onPrimaryContainer,
-                    ),
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onPrimaryContainer,
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -733,7 +994,10 @@ class SubjectActivityBarChartCard extends StatelessWidget {
                 child: Text(
                   'No hay materias registradas para graficar.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
                 ),
               )
             else
@@ -743,8 +1007,20 @@ class SubjectActivityBarChartCard extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: subjects.map((subject) {
-                    final tCount = tasks.where((t) => t.subjectId.trim().toLowerCase() == subject.name.trim().toLowerCase()).length;
-                    final scCount = schedules.where((sc) => sc.subjectId.trim().toLowerCase() == subject.name.trim().toLowerCase()).length;
+                    final tCount = tasks
+                        .where(
+                          (t) =>
+                              t.subjectId.trim().toLowerCase() ==
+                              subject.name.trim().toLowerCase(),
+                        )
+                        .length;
+                    final scCount = schedules
+                        .where(
+                          (sc) =>
+                              sc.subjectId.trim().toLowerCase() ==
+                              subject.name.trim().toLowerCase(),
+                        )
+                        .length;
                     final count = tCount + scCount;
                     final double heightFactor = count / effectiveMax;
 
@@ -755,7 +1031,10 @@ class SubjectActivityBarChartCard extends StatelessWidget {
                         children: [
                           Text(
                             '$count',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11,
+                            ),
                           ),
                           const SizedBox(height: 4),
                           AnimatedContainer(
@@ -771,8 +1050,14 @@ class SubjectActivityBarChartCard extends StatelessWidget {
                           const SizedBox(height: 6),
                           CircleAvatar(
                             radius: 9,
-                            backgroundColor: subject.color.withValues(alpha: 0.2),
-                            child: Icon(subject.icon, size: 11, color: subject.color),
+                            backgroundColor: subject.color.withValues(
+                              alpha: 0.2,
+                            ),
+                            child: Icon(
+                              subject.icon,
+                              size: 11,
+                              color: subject.color,
+                            ),
                           ),
                           const SizedBox(height: 4),
                           SizedBox(
@@ -828,7 +1113,8 @@ class SubjectEncouragementCard extends StatelessWidget {
     } else if (linkedCount > 0) {
       final unlinked = totalSubjects - linkedCount;
       title = 'Buen seguimiento';
-      message = '$linkedCount de $totalSubjects materias activas. Tienes $unlinked sin vincular.';
+      message =
+          '$linkedCount de $totalSubjects materias activas. Tienes $unlinked sin vincular.';
       icon = Icons.trending_up_rounded;
       iconColor = Colors.green;
     } else {
@@ -842,7 +1128,10 @@ class SubjectEncouragementCard extends StatelessWidget {
       elevation: 0.5,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.3)),
+        side: BorderSide(
+          color: Theme.of(context).colorScheme.outlineVariant
+              .withValues(alpha: 0.3),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12.0),
@@ -855,7 +1144,10 @@ class SubjectEncouragementCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     margin: const EdgeInsets.only(bottom: 4),
                     decoration: BoxDecoration(
                       color: Theme.of(context).colorScheme.primaryContainer,
