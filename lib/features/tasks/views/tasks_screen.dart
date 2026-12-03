@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import '../../../core/widgets/add_action_button.dart';
 import '../../../core/widgets/delete_confirmation_dialog.dart';
 import '../../../core/widgets/empty_state_widget.dart';
 import '../../../core/widgets/module_title_badge.dart';
+import '../../../core/widgets/panel_header.dart';
 import '../tasks_controller.dart';
 import '../tasks_model.dart';
 import 'tasks_form_screen.dart';
@@ -25,6 +27,9 @@ class TasksScreen extends StatefulWidget {
 }
 
 class _TasksScreenState extends State<TasksScreen> {
+  /// En pantallas angostas: false = lista de tareas, true = resumen.
+  bool _showSummary = false;
+
   TaskController get _controller => widget.taskController;
 
   Future<void> _editTask(TasksModel task) async {
@@ -61,6 +66,204 @@ class _TasksScreenState extends State<TasksScreen> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isMobile = MediaQuery.sizeOf(context).width < 720;
+    final showFab = isMobile && !_showSummary;
+
+    final tasksSection = Column(
+      children: [
+        const SizedBox(height: 8),
+        ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) {
+            final isFilterActive = _controller.selectedSubjectId != null ||
+                _controller.dateFilterOption != DateFilterOption.all ||
+                _controller.currentFilter != 'TODAS';
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: Column(
+                    children: [
+                      SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(value: 'TODAS', label: Text('Todas')),
+                          ButtonSegment(value: 'PENDIENTES', label: Text('Pendientes')),
+                          ButtonSegment(value: 'COMPLETADAS', label: Text('Completadas')),
+                        ],
+                        selected: {_controller.currentFilter},
+                        onSelectionChanged: (selection) {
+                          HapticFeedback.selectionClick();
+                          _controller.setFilter(selection.first);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+
+                      Wrap(
+                        spacing: 8.0,
+                        runSpacing: 6.0,
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.3)),
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                value: _controller.selectedSubjectId ?? 'TODAS',
+                                isDense: true,
+                                hint: const Text('Materia'),
+                                items: [
+                                  const DropdownMenuItem(
+                                    value: 'TODAS',
+                                    child: Text('📚 Todas las materias'),
+                                  ),
+                                  ..._controller.availableSubjectIds.map(
+                                    (subject) => DropdownMenuItem(
+                                      value: subject,
+                                      child: Text('📖 $subject'),
+                                    ),
+                                  ),
+                                ],
+                                onChanged: (val) {
+                                  HapticFeedback.selectionClick();
+                                  _controller.setSubjectFilter(val);
+                                },
+                              ),
+                            ),
+                          ),
+
+                          ActionChip(
+                            avatar: const Icon(Icons.calendar_today_rounded, size: 16),
+                            label: Text(_getDateFilterLabel(_controller)),
+                            onPressed: () {
+                              HapticFeedback.lightImpact();
+                              _showDateFilterMenu(context);
+                            },
+                          ),
+
+                          if (isFilterActive)
+                            IconButton(
+                              icon: const Icon(Icons.filter_alt_off_rounded, color: Colors.redAccent, size: 20),
+                              tooltip: 'Limpiar filtros',
+                              onPressed: () {
+                                HapticFeedback.mediumImpact();
+                                _controller.resetFilters();
+                              },
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+
+        Expanded(
+          child: ListenableBuilder(
+            listenable: _controller,
+            builder: (context, _) {
+              if (_controller.isLoading) {
+                return const Center(child: CircularProgressIndicator());
+              }
+
+              final tasks = _controller.filteredTasks;
+              final isFilterActive = _controller.selectedSubjectId != null ||
+                  _controller.dateFilterOption != DateFilterOption.all ||
+                  _controller.currentFilter != 'TODAS';
+
+              if (tasks.isEmpty) {
+                return EmptyStateWidget(
+                  icon: isFilterActive
+                      ? Icons.filter_alt_off_rounded
+                      : Icons.task_alt_rounded,
+                  title: isFilterActive
+                      ? 'Sin coincidencias'
+                      : '¡Todo al día!',
+                  subtitle: isFilterActive
+                      ? 'No hay tareas registradas que coincidan con los filtros seleccionados.'
+                      : 'No tienes tareas pendientes. ¡Aprovecha el tiempo o crea una nueva!',
+                  buttonLabel: isFilterActive
+                      ? 'Limpiar Filtros'
+                      : 'Crear Nueva Tarea',
+                  buttonIcon: isFilterActive
+                      ? Icons.filter_alt_off_rounded
+                      : Icons.add_rounded,
+                  onButtonPressed: isFilterActive
+                      ? () => _controller.resetFilters()
+                      : _addNewTask,
+                );
+              }
+
+              return ListView.builder(
+                itemCount: tasks.length,
+                padding: EdgeInsets.only(bottom: isMobile ? AddActionFab.listBottomPadding() : 16),
+                itemBuilder: (context, index) {
+                  final task = tasks[index];
+                  return TaskTile(
+                    task: task,
+                    onToggle: (_) => _controller.toggleTaskStatus(task.id),
+                    onDelete: () => _showDeleteConfirmation(context, task.id),
+                    onEdit: () => _editTask(task),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+
+    final performanceSection = Container(
+      color: colorScheme.primaryContainer.withValues(alpha: 0.1),
+      child: ListenableBuilder(
+        listenable: _controller,
+        builder: (context, _) {
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+            children: [
+              const PanelHeader(icon: Icons.analytics_outlined, title: 'Panel de Rendimiento'),
+              const SizedBox(height: 16),
+
+              TaskPieChartCard(
+                completedPercentage: _controller.completionPercentage,
+                completedCount: _controller.completedTasksCount,
+                pendingCount: _controller.pendingTasksCount,
+              )
+                  .animate()
+                  .fadeIn(duration: 400.ms, curve: Curves.easeOut)
+                  .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
+              const SizedBox(height: 16),
+
+              TaskBarChartCard(
+                lastWeekCount: _controller.lastWeekTasksCount,
+                thisWeekCount: _controller.thisWeekTasksCount,
+              )
+                  .animate()
+                  .fadeIn(duration: 400.ms, delay: 100.ms, curve: Curves.easeOut)
+                  .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
+              const SizedBox(height: 16),
+
+              EncouragementCard(
+                completedPercentage: _controller.completionPercentage,
+                thisWeekCount: _controller.thisWeekTasksCount,
+                lastWeekCount: _controller.lastWeekTasksCount,
+              )
+                  .animate()
+                  .fadeIn(duration: 400.ms, delay: 200.ms, curve: Curves.easeOut)
+                  .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
+            ],
+          );
+        },
+      ),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -70,264 +273,74 @@ class _TasksScreenState extends State<TasksScreen> {
         ),
         centerTitle: false,
         elevation: 0,
-      ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final isMobile = constraints.maxWidth < 720;
-
-          final tasksSection = Column(
-            children: [
-              const SizedBox(height: 8),
-              ListenableBuilder(
-                listenable: _controller,
-                builder: (context, _) {
-                  final isFilterActive = _controller.selectedSubjectId != null ||
-                      _controller.dateFilterOption != DateFilterOption.all ||
-                      _controller.currentFilter != 'TODAS';
-
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-                    child: Card(
-                      elevation: 0.5,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.3)),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Column(
-                          children: [
-                            SegmentedButton<String>(
-                              segments: const [
-                                ButtonSegment(value: 'TODAS', label: Text('Todas')),
-                                ButtonSegment(value: 'PENDIENTES', label: Text('Pendientes')),
-                                ButtonSegment(value: 'COMPLETADAS', label: Text('Completadas')),
-                              ],
-                              selected: {_controller.currentFilter},
-                              onSelectionChanged: (selection) {
-                                HapticFeedback.selectionClick();
-                                _controller.setFilter(selection.first);
-                              },
-                            ),
-                            const SizedBox(height: 8),
-
-                            Wrap(
-                              spacing: 8.0,
-                              runSpacing: 6.0,
-                              alignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.3)),
-                                  ),
-                                  child: DropdownButtonHideUnderline(
-                                    child: DropdownButton<String>(
-                                      value: _controller.selectedSubjectId ?? 'TODAS',
-                                      isDense: true,
-                                      hint: const Text('Materia'),
-                                      items: [
-                                        const DropdownMenuItem(
-                                          value: 'TODAS',
-                                          child: Text('📚 Todas las materias'),
-                                        ),
-                                        ..._controller.availableSubjectIds.map(
-                                          (subject) => DropdownMenuItem(
-                                            value: subject,
-                                            child: Text('📖 $subject'),
-                                          ),
-                                        ),
-                                      ],
-                                      onChanged: (val) {
-                                        HapticFeedback.selectionClick();
-                                        _controller.setSubjectFilter(val);
-                                      },
-                                    ),
-                                  ),
-                                ),
-
-                                ActionChip(
-                                  avatar: const Icon(Icons.calendar_today_rounded, size: 16),
-                                  label: Text(_getDateFilterLabel(_controller)),
-                                  onPressed: () {
-                                    HapticFeedback.lightImpact();
-                                    _showDateFilterMenu(context);
-                                  },
-                                ),
-
-                                if (isFilterActive)
-                                  IconButton(
-                                    icon: const Icon(Icons.filter_alt_off_rounded, color: Colors.redAccent, size: 20),
-                                    tooltip: 'Limpiar filtros',
-                                    onPressed: () {
-                                      HapticFeedback.mediumImpact();
-                                      _controller.resetFilters();
-                                    },
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-
-              Expanded(
-                child: ListenableBuilder(
-                  listenable: _controller,
-                  builder: (context, _) {
-                    if (_controller.isLoading) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-
-                    final tasks = _controller.filteredTasks;
-                    final isFilterActive = _controller.selectedSubjectId != null ||
-                        _controller.dateFilterOption != DateFilterOption.all ||
-                        _controller.currentFilter != 'TODAS';
-
-                    if (tasks.isEmpty) {
-                      return EmptyStateWidget(
-                        icon: isFilterActive
-                            ? Icons.filter_alt_off_rounded
-                            : Icons.task_alt_rounded,
-                        title: isFilterActive
-                            ? 'Sin coincidencias'
-                            : '¡Todo al día!',
-                        subtitle: isFilterActive
-                            ? 'No hay tareas registradas que coincidan con los filtros seleccionados.'
-                            : 'No tienes tareas pendientes. ¡Aprovecha el tiempo o crea una nueva!',
-                        buttonLabel: isFilterActive
-                            ? 'Limpiar Filtros'
-                            : 'Crear Nueva Tarea',
-                        buttonIcon: isFilterActive
-                            ? Icons.filter_alt_off_rounded
-                            : Icons.add_rounded,
-                        onButtonPressed: isFilterActive
-                            ? () => _controller.resetFilters()
-                            : _addNewTask,
-                      );
-                    }
-
-                    return ListView.builder(
-                      itemCount: tasks.length,
-                      padding: const EdgeInsets.only(bottom: 80),
-                      itemBuilder: (context, index) {
-                        final task = tasks[index];
-                        return TaskTile(
-                          task: task,
-                          onToggle: (_) => _controller.toggleTaskStatus(task.id),
-                          onDelete: () => _showDeleteConfirmation(context, task.id),
-                          onEdit: () => _editTask(task),
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
-          );
-
-          final performanceSection = Container(
-            color: colorScheme.primaryContainer.withValues(alpha: 0.1),
-            child: ListenableBuilder(
-              listenable: _controller,
-              builder: (context, _) {
-                return ListView(
-                  padding: const EdgeInsets.all(12.0),
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.analytics_outlined, color: Colors.white, size: 20),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Panel de Rendimiento',
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    TaskPieChartCard(
-                      completedPercentage: _controller.completionPercentage,
-                      completedCount: _controller.completedTasksCount,
-                      pendingCount: _controller.pendingTasksCount,
-                    )
-                        .animate()
-                        .fadeIn(duration: 400.ms, curve: Curves.easeOut)
-                        .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
-                    const SizedBox(height: 16),
-
-                    TaskBarChartCard(
-                      lastWeekCount: _controller.lastWeekTasksCount,
-                      thisWeekCount: _controller.thisWeekTasksCount,
-                    )
-                        .animate()
-                        .fadeIn(duration: 400.ms, delay: 100.ms, curve: Curves.easeOut)
-                        .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
-                    const SizedBox(height: 16),
-
-                    EncouragementCard(
-                      completedPercentage: _controller.completionPercentage,
-                      thisWeekCount: _controller.thisWeekTasksCount,
-                      lastWeekCount: _controller.lastWeekTasksCount,
-                    )
-                        .animate()
-                        .fadeIn(duration: 400.ms, delay: 200.ms, curve: Curves.easeOut)
-                        .slideY(begin: 0.1, end: 0, duration: 400.ms, curve: Curves.easeOut),
-                  ],
-                );
-              },
+        actions: [
+          if (!isMobile)
+            AddActionBarButton(
+              onPressed: _addNewTask,
+              icon: Icons.add_task_rounded,
+              label: 'Agregar Tarea',
             ),
-          );
-
-          if (isMobile) {
-            return Column(
+        ],
+      ),
+      body: isMobile
+          ? Column(
               children: [
-                Expanded(child: tasksSection),
-                ExpansionTile(
-                  title: const Text('📊 Ver Rendimiento General', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                  children: [
-                    SizedBox(
-                      height: 320,
-                      child: performanceSection,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(
+                          value: false,
+                          icon: Icon(Icons.list_alt_rounded),
+                          label: Text('Tareas'),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          icon: Icon(Icons.pie_chart_rounded),
+                          label: Text('Resumen'),
+                        ),
+                      ],
+                      selected: {_showSummary},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (sel) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _showSummary = sel.first);
+                      },
                     ),
-                  ],
+                  ),
+                ),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: KeyedSubtree(
+                      key: ValueKey<bool>(_showSummary),
+                      child: _showSummary ? performanceSection : tasksSection,
+                    ),
+                  ),
                 ),
               ],
-            );
-          }
-
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 2, child: tasksSection),
-              VerticalDivider(width: 1, thickness: 1, color: colorScheme.outlineVariant.withValues(alpha: 0.3)),
-              Expanded(flex: 1, child: performanceSection),
-            ],
-          );
-        },
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addNewTask,
-        icon: const Icon(Icons.add_task_rounded),
-        label: const Text('Agregar Tarea'),
-      ),
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 2, child: tasksSection),
+                VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+                ),
+                Expanded(flex: 1, child: performanceSection),
+              ],
+            ),
+      floatingActionButton: showFab
+          ? AddActionFab(
+              onPressed: _addNewTask,
+              icon: Icons.add_task_rounded,
+              label: 'Agregar Tarea',
+            )
+          : null,
     );
   }
 
@@ -351,7 +364,6 @@ class _TasksScreenState extends State<TasksScreen> {
   void _showDateFilterMenu(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) {
         return SafeArea(
           child: Wrap(
@@ -436,11 +448,6 @@ class TaskPieChartCard extends StatelessWidget {
     final targetValue = total == 0 ? 0.0 : completedPercentage;
 
     return Card(
-      elevation: 0.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.3)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -503,8 +510,10 @@ class TaskPieChartCard extends StatelessWidget {
             ),
 
             const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 16,
+              runSpacing: 6,
               children: [
                 _buildLegend(Colors.green, 'Completadas ($completedCount)'),
                 _buildLegend(Colors.orangeAccent.shade100, 'Pendientes ($pendingCount)'),
@@ -518,6 +527,7 @@ class TaskPieChartCard extends StatelessWidget {
 
   Widget _buildLegend(Color color, String text) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 6),
@@ -543,11 +553,6 @@ class TaskBarChartCard extends StatelessWidget {
     final effectiveMax = maxVal == 0 ? 5 : maxVal + 2;
 
     return Card(
-      elevation: 0.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.3)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -657,11 +662,6 @@ class EncouragementCard extends StatelessWidget {
     }
 
     return Card(
-      elevation: 0.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.3)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(12.0),
         child: Row(

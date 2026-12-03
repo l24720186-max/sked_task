@@ -4,10 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:toastification/toastification.dart';
 
 import 'core/services/backup_storage_service.dart';
+import 'core/services/opened_file_service.dart';
 import 'core/services/reminder_service.dart';
 import 'core/services/share_summary_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
+import 'core/widgets/restore_backup_dialog.dart';
 import 'core/widgets/splash_overlay.dart';
 import 'features/notes/note_controller.dart';
 import 'features/notes/views/notes_screen.dart';
@@ -113,6 +115,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   late final NoteController _noteController;
   late final BackupStorageService _backupStorageService;
   late final ReminderService _reminderService;
+  final OpenedFileService _openedFileService = OpenedFileService();
 
   @override
   void initState() {
@@ -137,11 +140,45 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
     // Carga automática de datos locales persistentes; después se programan
     // los recordatorios con los datos ya cargados.
-    _backupStorageService.loadAllLocally().then((_) => _reminderService.init());
+    _backupStorageService.loadAllLocally().then((_) {
+      if (!mounted) return;
+      _reminderService.init();
+      // Después de la carga: si no, los datos guardados pisarían los del
+      // respaldo que se acaba de abrir.
+      _openedFileService.start(
+        onFile: _restoreOpenedFile,
+        onError: _showOpenedFileError,
+      );
+    });
+  }
+
+  Future<void> _restoreOpenedFile(String content) async {
+    if (!mounted) return;
+    final BackupData data;
+    try {
+      data = BackupStorageService.parseBackup(content);
+    } on FormatException catch (e) {
+      _showOpenedFileError(e.message);
+      return;
+    }
+    await confirmAndRestoreBackup(context, _backupStorageService, data);
+  }
+
+  void _showOpenedFileError(String message) {
+    if (!mounted) return;
+    toastification.show(
+      context: context,
+      type: ToastificationType.error,
+      style: ToastificationStyle.flat,
+      title: const Text('No se pudo abrir el archivo'),
+      description: Text(message),
+      autoCloseDuration: const Duration(seconds: 5),
+    );
   }
 
   @override
   void dispose() {
+    _openedFileService.dispose();
     _backupStorageService.detachControllers();
     _reminderService.dispose();
     _subjectController.dispose();
@@ -569,6 +606,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showStorageManagerSheet() {
+    final hostContext = context;
+    String? activeAction;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -576,273 +616,309 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (sheetContext) {
         final colorScheme = Theme.of(sheetContext).colorScheme;
 
-        return Container(
-          decoration: BoxDecoration(
-            color: colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: EdgeInsets.only(
-            top: 16,
-            left: 20,
-            right: 20,
-            bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 24,
-          ),
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(sheetContext).size.height * 0.9,
-          ),
-          child: ListenableBuilder(
-            listenable: Listenable.merge([
-              widget.subjectController,
-              widget.scheduleController,
-              widget.taskController,
-              widget.noteController,
-            ]),
-            builder: (context, _) {
-              final subjectsCount = widget.subjectController.subjects.length;
-              final schedulesCount = widget.scheduleController.schedules.length;
-              final tasksCount = widget.taskController.tasks.length;
-              final notesCount = widget.noteController.notes.length;
+        return StatefulBuilder(
+          builder: (sheetStateContext, setSheetState) {
+            final isBusy = activeAction != null;
 
-              return SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Tirador superior
-                    Center(
-                      child: Container(
-                        width: 44,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 16),
-                        decoration: BoxDecoration(
-                          color: colorScheme.outlineVariant.withValues(
-                            alpha: 0.6,
-                          ),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
+            Future<void> runBackupAction(
+              String actionId,
+              Future<void> Function() task,
+            ) async {
+              if (isBusy) return;
+              setSheetState(() => activeAction = actionId);
+              try {
+                await task();
+              } finally {
+                if (sheetStateContext.mounted) {
+                  setSheetState(() => activeAction = null);
+                }
+              }
+            }
 
-                    // Título
-                    Row(
+            return Container(
+              decoration: BoxDecoration(
+                color: colorScheme.surface,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
+              ),
+              padding: EdgeInsets.only(
+                top: 16,
+                left: 20,
+                right: 20,
+                bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 24,
+              ),
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(sheetContext).size.height * 0.9,
+              ),
+              child: ListenableBuilder(
+                listenable: Listenable.merge([
+                  widget.subjectController,
+                  widget.scheduleController,
+                  widget.taskController,
+                  widget.noteController,
+                ]),
+                builder: (context, _) {
+                  final subjectsCount = widget.subjectController.subjects.length;
+                  final schedulesCount =
+                      widget.scheduleController.schedules.length;
+                  final tasksCount = widget.taskController.tasks.length;
+                  final notesCount = widget.noteController.notes.length;
+
+                  return SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer.withValues(
-                              alpha: 0.5,
+                        // Tirador superior
+                        Center(
+                          child: Container(
+                            width: 44,
+                            height: 4,
+                            margin: const EdgeInsets.only(bottom: 16),
+                            decoration: BoxDecoration(
+                              color: colorScheme.outlineVariant.withValues(
+                                alpha: 0.6,
+                              ),
+                              borderRadius: BorderRadius.circular(2),
                             ),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                            Icons.storage_rounded,
-                            color: colorScheme.primary,
                           ),
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Datos y Almacenamiento',
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.bold),
-                              ),
-                              Text(
-                                'Gestión local, respaldos y ciclo escolar',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: () => Navigator.pop(sheetContext),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
 
-                    // Resumen de registros guardados
-                    Card(
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: colorScheme.outlineVariant.withValues(
-                            alpha: 0.35,
-                          ),
-                        ),
-                      ),
-                      color: colorScheme.surfaceContainerHighest.withValues(
-                        alpha: 0.35,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        // Título
+                        Row(
                           children: [
-                            Text(
-                              'REGISTROS ACTUALES EN EL DISPOSITIVO',
-                              style: TextStyle(
-                                fontSize: 11,
-                                letterSpacing: 0.8,
-                                fontWeight: FontWeight.bold,
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: colorScheme.primaryContainer.withValues(
+                                  alpha: 0.5,
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                Icons.storage_rounded,
                                 color: colorScheme.primary,
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceAround,
-                              children: [
-                                _metricBadge(
-                                  context,
-                                  icon: Icons.book_rounded,
-                                  label: 'Materias',
-                                  count: subjectsCount,
-                                  color: Colors.blue,
-                                ),
-                                _metricBadge(
-                                  context,
-                                  icon: Icons.calendar_month_rounded,
-                                  label: 'Clases',
-                                  count: schedulesCount,
-                                  color: Colors.teal,
-                                ),
-                                _metricBadge(
-                                  context,
-                                  icon: Icons.task_alt_rounded,
-                                  label: 'Tareas',
-                                  count: tasksCount,
-                                  color: Colors.orange,
-                                ),
-                                _metricBadge(
-                                  context,
-                                  icon: Icons.sticky_note_2_rounded,
-                                  label: 'Notas',
-                                  count: notesCount,
-                                  color: Colors.purple,
-                                ),
-                              ],
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Datos y Almacenamiento',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.bold),
+                                  ),
+                                  Text(
+                                    'Gestión local, respaldos y ciclo escolar',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: () => Navigator.pop(sheetContext),
                             ),
                           ],
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+                        const SizedBox(height: 18),
 
-                    _storageSectionLabel(context, 'RESPALDO (.JSON)'),
-                    _storageTile(
-                      context,
-                      icon: Icons.cloud_upload_rounded,
-                      color: colorScheme.primary,
-                      title: _isMobile
-                          ? 'Guardar respaldo en la nube'
-                          : 'Exportar respaldo (.json)',
-                      subtitle: _isMobile
-                          ? 'Elige Google Drive, iCloud Drive o una carpeta del dispositivo'
-                          : 'Guarda una copia completa de materias, tareas, horarios y notas',
-                      onTap: () async {
-                        HapticFeedback.lightImpact();
-                        await widget.backupStorageService.exportBackup(context);
-                      },
-                    ),
-                    if (_isMobile)
-                      _storageTile(
-                        context,
-                        icon: Icons.send_rounded,
-                        color: Colors.indigo,
-                        title: 'Enviar archivo de respaldo',
-                        subtitle:
-                            'Adjunta el .json en correo, WhatsApp u otra app',
-                        onTap: () async {
-                          HapticFeedback.lightImpact();
-                          await widget.backupStorageService.exportBackup(
-                            context,
-                            viaShareSheet: true,
-                          );
-                        },
-                      ),
-                    _storageTile(
-                      context,
-                      icon: Icons.cloud_download_rounded,
-                      color: Colors.teal,
-                      title: 'Importar respaldo (.json)',
-                      subtitle: 'Desde Drive, iCloud o el dispositivo. Se valida antes de reemplazar tus datos',
-                      onTap: _startImport,
-                    ),
-                    const SizedBox(height: 10),
-                    _storageSectionLabel(context, 'COMPARTIR'),
-                    _storageTile(
-                      context,
-                      icon: Icons.forum_rounded,
-                      color: const Color(0xFF25A366),
-                      title: 'Compartir como mensaje',
-                      subtitle: 'Envía tu horario, tareas o notas como texto por WhatsApp u otras apps',
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        _showShareMessageSheet();
-                      },
-                    ),
-                    const SizedBox(height: 14),
+                        // Resumen de registros guardados
+                        Card(
+                          color: colorScheme.surfaceContainerHighest.withValues(
+                            alpha: 0.35,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'REGISTROS ACTUALES EN EL DISPOSITIVO',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    letterSpacing: 0.8,
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.primary,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceAround,
+                                  children: [
+                                    _metricBadge(
+                                      context,
+                                      icon: Icons.book_rounded,
+                                      label: 'Materias',
+                                      count: subjectsCount,
+                                      color: Colors.blue,
+                                    ),
+                                    _metricBadge(
+                                      context,
+                                      icon: Icons.calendar_month_rounded,
+                                      label: 'Clases',
+                                      count: schedulesCount,
+                                      color: Colors.teal,
+                                    ),
+                                    _metricBadge(
+                                      context,
+                                      icon: Icons.task_alt_rounded,
+                                      label: 'Tareas',
+                                      count: tasksCount,
+                                      color: Colors.orange,
+                                    ),
+                                    _metricBadge(
+                                      context,
+                                      icon: Icons.sticky_note_2_rounded,
+                                      label: 'Notas',
+                                      count: notesCount,
+                                      color: Colors.purple,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
 
-                    // Opción 3: Reiniciar Ciclo Escolar / Eliminar todo
-                    Card(
-                      elevation: 0,
-                      color: colorScheme.errorContainer.withValues(alpha: 0.25),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(
-                          color: colorScheme.error.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: colorScheme.error.withValues(
-                            alpha: 0.15,
-                          ),
-                          child: Icon(
-                            Icons.delete_forever_rounded,
-                            color: colorScheme.error,
-                          ),
-                        ),
-                        title: Text(
-                          'Reiniciar ciclo / Eliminar todo',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.error,
-                            fontSize: 14.5,
+                        _storageSectionLabel(context, 'RESPALDO (.JSON)'),
+                        Builder(
+                          builder: (tileContext) => _storageTile(
+                            tileContext,
+                            icon: Icons.save_alt_rounded,
+                            color: colorScheme.primary,
+                            title: 'Exportar respaldo (.json)',
+                            subtitle: _isMobile
+                                ? 'Guárdalo en una carpeta de tu celular, como Descargas'
+                                : 'Guarda una copia completa de materias, tareas, horarios y notas',
+                            enabled: !isBusy,
+                            isLoading: activeAction == 'export',
+                            onTap: () => runBackupAction('export', () async {
+                              HapticFeedback.lightImpact();
+                              await widget.backupStorageService.exportBackup(
+                                tileContext,
+                                feedbackContext: hostContext,
+                              );
+                            }),
                           ),
                         ),
-                        subtitle: Text(
-                          'Borra permanentemente todos los datos guardados en este dispositivo',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colorScheme.onErrorContainer,
+                        if (_isMobile)
+                          Builder(
+                            builder: (tileContext) => _storageTile(
+                              tileContext,
+                              icon: Icons.send_rounded,
+                              color: Colors.indigo,
+                              title: 'Enviar archivo de respaldo',
+                              subtitle:
+                                  'Guárdalo en Drive o envíalo por correo, WhatsApp u otra app',
+                              enabled: !isBusy,
+                              isLoading: activeAction == 'share',
+                              onTap: () => runBackupAction('share', () async {
+                                HapticFeedback.lightImpact();
+                                await widget.backupStorageService.exportBackup(
+                                  tileContext,
+                                  feedbackContext: hostContext,
+                                  viaShareSheet: true,
+                                );
+                              }),
+                            ),
+                          ),
+                        _storageTile(
+                          context,
+                          icon: Icons.cloud_download_rounded,
+                          color: Colors.teal,
+                          title: 'Importar respaldo (.json)',
+                          subtitle:
+                              'Desde Drive, iCloud o el dispositivo. Se valida antes de reemplazar tus datos',
+                          enabled: !isBusy,
+                          isLoading: activeAction == 'import',
+                          onTap: () => runBackupAction('import', _startImport),
+                        ),
+                        const SizedBox(height: 10),
+                        _storageSectionLabel(context, 'COMPARTIR'),
+                        _storageTile(
+                          context,
+                          icon: Icons.forum_rounded,
+                          color: const Color(0xFF25A366),
+                          title: 'Compartir como mensaje',
+                          subtitle:
+                              'Envía tu horario, tareas o notas como texto por WhatsApp u otras apps',
+                          enabled: !isBusy,
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            _showShareMessageSheet();
+                          },
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Opción 3: Reiniciar Ciclo Escolar / Eliminar todo
+                        Card(
+                          elevation: 0,
+                          color: colorScheme.errorContainer.withValues(
+                            alpha: 0.25,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(
+                              color: colorScheme.error.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: ListTile(
+                            enabled: !isBusy,
+                            leading: CircleAvatar(
+                              backgroundColor: colorScheme.error.withValues(
+                                alpha: 0.15,
+                              ),
+                              child: Icon(
+                                Icons.delete_forever_rounded,
+                                color: colorScheme.error,
+                              ),
+                            ),
+                            title: Text(
+                              'Reiniciar ciclo / Eliminar todo',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: colorScheme.error,
+                                fontSize: 14.5,
+                              ),
+                            ),
+                            subtitle: Text(
+                              'Borra permanentemente todos los datos guardados en este dispositivo',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colorScheme.onErrorContainer,
+                              ),
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              color: colorScheme.error,
+                            ),
+                            onTap: () {
+                              HapticFeedback.mediumImpact();
+                              _confirmClearAllCycle(context);
+                            },
                           ),
                         ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: colorScheme.error,
-                        ),
-                        onTap: () {
-                          HapticFeedback.mediumImpact();
-                          _confirmClearAllCycle(context);
-                        },
-                      ),
+                      ],
                     ),
-                  ],
-                ),
-              );
-            },
-          ),
+                  );
+                },
+              ),
+            );
+          },
         );
       },
     );
@@ -909,20 +985,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String title,
     required String subtitle,
     required VoidCallback onTap,
+    bool enabled = true,
+    bool isLoading = false,
   }) {
-    final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Card(
-        elevation: 0,
         margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-          ),
-        ),
         child: ListTile(
+          enabled: enabled,
           leading: CircleAvatar(
             backgroundColor: color.withValues(alpha: 0.12),
             child: Icon(icon, color: color),
@@ -932,8 +1003,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
           ),
           subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: onTap,
+          trailing: isLoading
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.chevron_right_rounded),
+          onTap: enabled ? onTap : null,
         ),
       ),
     );
@@ -946,58 +1023,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     HapticFeedback.lightImpact();
     final data = await widget.backupStorageService.pickAndValidateBackup(
       context,
+      feedbackContext: context,
     );
     if (data == null || !mounted) return;
 
-    String two(int n) => n.toString().padLeft(2, '0');
-    final exportedAt = data.exportedAt;
-    final dateLabel = exportedAt == null
-        ? 'fecha desconocida'
-        : '${two(exportedAt.day)}/${two(exportedAt.month)}/${exportedAt.year} '
-              '${two(exportedAt.hour)}:${two(exportedAt.minute)}';
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Restaurar Respaldo'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Respaldo válido creado el $dateLabel. Contiene:'),
-            const SizedBox(height: 10),
-            Text('• ${data.subjects.length} materias'),
-            Text('• ${data.schedules.length} clases de horario'),
-            Text('• ${data.tasks.length} tareas'),
-            Text(
-              '• ${data.notes.length} notas en ${data.folders.length} carpetas',
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Se reemplazarán todos los datos actuales del dispositivo.',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton.icon(
-            onPressed: () => Navigator.pop(dialogCtx, true),
-            icon: const Icon(Icons.restore_rounded),
-            label: const Text('Reemplazar datos'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true && mounted) {
-      HapticFeedback.mediumImpact();
-      await widget.backupStorageService.applyBackup(context, data);
-    }
+    await confirmAndRestoreBackup(context, widget.backupStorageService, data);
   }
 
   void _showShareMessageSheet() {
@@ -1146,7 +1176,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: parentContext,
       builder: (firstDialogCtx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('¿Reiniciar ciclo escolar?'),
         content: const Text(
           'Esta acción está diseñada para cambios de semestre o ciclo escolar. Se borrarán todas las materias, horarios, asistencias, tareas y notas del dispositivo.\n\nTe recomendamos exportar un respaldo primero si deseas conservarlos.',
@@ -1173,7 +1202,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: parentContext,
       builder: (secondDialogCtx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Confirmación Definitiva'),
         content: const Text(
           '¿Realmente estás seguro de eliminar TODOS los datos locales?\n\nEsta operación es irreversible.',
@@ -1228,14 +1256,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           Card(
-            elevation: 0.5,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(
-                color: Theme.of(context).colorScheme.outlineVariant
-                    .withValues(alpha: 0.3),
-              ),
-            ),
             child: ListTile(
               leading: const Icon(Icons.palette_outlined),
               title: const Text('Tema visual'),
@@ -1255,14 +1275,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 8),
           Card(
-            elevation: 0.5,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(
-                color: Theme.of(context).colorScheme.outlineVariant
-                    .withValues(alpha: 0.3),
-              ),
-            ),
             child: ListenableBuilder(
               listenable: widget.reminderService,
               builder: (context, _) {
@@ -1294,14 +1306,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 8),
           Card(
-            elevation: 0.5,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(
-                color: Theme.of(context).colorScheme.outlineVariant
-                    .withValues(alpha: 0.3),
-              ),
-            ),
             child: ListTile(
               leading: const Icon(Icons.storage_outlined),
               title: const Text('Datos y Almacenamiento'),

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_slidable/flutter_slidable.dart';
+import '../../../../core/widgets/slidable_action_card.dart';
 import '../../tasks_model.dart';
 
 class TaskTile extends StatefulWidget {
@@ -29,43 +29,13 @@ class _TaskTileState extends State<TaskTile> {
     final double scale = _isPressed ? 0.97 : (widget.task.isCompleted ? 0.99 : 1.0);
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Padding(
+    return SlidableActionCard(
+      slidableKey: ValueKey(widget.task.id),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Slidable(
-          key: ValueKey(widget.task.id),
-          startActionPane: ActionPane(
-            motion: const DrawerMotion(),
-            children: [
-              SlidableAction(
-                onPressed: (_) {
-                  HapticFeedback.lightImpact();
-                  widget.onEdit();
-                },
-                backgroundColor: colorScheme.primary,
-                foregroundColor: Colors.white,
-                icon: Icons.edit_rounded,
-                label: 'Editar',
-              ),
-            ],
-          ),
-          endActionPane: ActionPane(
-            motion: const DrawerMotion(),
-            children: [
-              SlidableAction(
-                onPressed: (_) {
-                  HapticFeedback.mediumImpact();
-                  widget.onDelete();
-                },
-                backgroundColor: Colors.redAccent,
-                foregroundColor: Colors.white,
-                icon: Icons.delete_rounded,
-                label: 'Eliminar',
-              ),
-            ],
-          ),
-          child: GestureDetector(
+      borderRadius: 16,
+      onEdit: widget.onEdit,
+      onDelete: widget.onDelete,
+      child: GestureDetector(
             onTapDown: (_) {
               HapticFeedback.selectionClick();
               setState(() => _isPressed = true);
@@ -85,7 +55,7 @@ class _TaskTileState extends State<TaskTile> {
                 decoration: BoxDecoration(
                   color: widget.task.isCompleted
                       ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.3)
-                      : colorScheme.surface,
+                      : Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: widget.task.isCompleted
@@ -116,7 +86,7 @@ class _TaskTileState extends State<TaskTile> {
                   ),
                   title: AnimatedDefaultTextStyle(
                     duration: const Duration(milliseconds: 250),
-                    style: TextStyle(
+                    style: Theme.of(context).textTheme.bodyLarge!.copyWith(
                       decoration: widget.task.isCompleted ? TextDecoration.lineThrough : TextDecoration.none,
                       fontWeight: FontWeight.w600,
                       color: widget.task.isCompleted
@@ -141,7 +111,10 @@ class _TaskTileState extends State<TaskTile> {
                         ),
                       ],
                       const SizedBox(height: 8),
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -158,19 +131,23 @@ class _TaskTileState extends State<TaskTile> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Icon(
-                            Icons.calendar_today_rounded,
-                            size: 13,
-                            color: widget.task.isCompleted ? Colors.grey : colorScheme.primary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${widget.task.dueDate.day}/${widget.task.dueDate.month}/${widget.task.dueDate.year}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: widget.task.isCompleted ? Colors.grey : colorScheme.onSurfaceVariant,
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.calendar_today_rounded,
+                                size: 13,
+                                color: widget.task.isCompleted ? Colors.grey : colorScheme.primary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${widget.task.dueDate.day}/${widget.task.dueDate.month}/${widget.task.dueDate.year}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: widget.task.isCompleted ? Colors.grey : colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -201,8 +178,6 @@ class _TaskTileState extends State<TaskTile> {
               ),
             ),
           ),
-        ),
-      ),
     );
   }
 }

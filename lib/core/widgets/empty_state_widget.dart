@@ -79,21 +79,17 @@ class EmptyStateWidget extends StatelessWidget {
                       if (onButtonPressed != null &&
                           buttonLabel.isNotEmpty) ...[
                         const SizedBox(height: 24),
-                        ElevatedButton.icon(
+                        FilledButton.icon(
                           onPressed: () {
                             HapticFeedback.lightImpact();
                             onButtonPressed!();
                           },
                           icon: Icon(buttonIcon),
                           label: Text(buttonLabel),
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24,
-                              vertical: 12,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 52),
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            visualDensity: VisualDensity.standard,
                           ),
                         ),
                       ],

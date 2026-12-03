@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/form_widgets.dart';
 import '../../subjects/subject_controller.dart';
 import '../../subjects/subject_model.dart';
 import '../tasks_model.dart';
@@ -77,7 +78,6 @@ class _TasksFormScreenState extends State<TasksFormScreen> {
                     autofocus: true,
                     decoration: const InputDecoration(
                       labelText: 'Nombre de la materia',
-                      border: OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -85,7 +85,6 @@ class _TasksFormScreenState extends State<TasksFormScreen> {
                     controller: teacherController,
                     decoration: const InputDecoration(
                       labelText: 'Docente (opcional)',
-                      border: OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -115,7 +114,7 @@ class _TasksFormScreenState extends State<TasksFormScreen> {
                   onPressed: () => Navigator.pop(dialogContext),
                   child: const Text('Cancelar'),
                 ),
-                ElevatedButton(
+                FilledButton(
                   onPressed: () {
                     final name = nameController.text.trim();
                     if (name.isNotEmpty) {
@@ -173,142 +172,126 @@ class _TasksFormScreenState extends State<TasksFormScreen> {
       appBar: AppBar(
         title: Text(isEditing ? 'Editar Tarea' : 'Nueva Tarea'),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            children: [
-              TextFormField(
-                controller: _titleController,
-                decoration: const InputDecoration(
-                  labelText: 'Título de la tarea',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.title),
-                ),
-                validator: (val) => (val == null || val.trim().isEmpty) ? 'Ingresa un título' : null,
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: formPagePadding(context),
+          children: [
+            TextFormField(
+              controller: _titleController,
+              decoration: const InputDecoration(
+                labelText: 'Título de la tarea',
+                prefixIcon: Icon(Icons.title),
               ),
-              const SizedBox(height: 16),
+              validator: (val) => (val == null || val.trim().isEmpty) ? 'Ingresa un título' : null,
+            ),
+            const SizedBox(height: 16),
 
-              TextFormField(
-                controller: _descriptionController,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Descripción',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.description),
-                ),
+            TextFormField(
+              controller: _descriptionController,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Descripción',
+                prefixIcon: Icon(Icons.description),
               ),
-              const SizedBox(height: 16),
+            ),
+            const SizedBox(height: 16),
 
-              ListenableBuilder(
-                listenable: widget.subjectController,
-                builder: (context, _) {
-                  final subjects = widget.subjectController.subjects;
-                  final currentVal = subjects.any((s) => s.name == _selectedSubjectName)
-                      ? _selectedSubjectName
-                      : null;
+            ListenableBuilder(
+              listenable: widget.subjectController,
+              builder: (context, _) {
+                final subjects = widget.subjectController.subjects;
+                final currentVal = subjects.any((s) => s.name == _selectedSubjectName)
+                    ? _selectedSubjectName
+                    : null;
 
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: currentVal,
-                          decoration: const InputDecoration(
-                            labelText: 'Materia',
-                            border: OutlineInputBorder(),
-                            prefixIcon: Icon(Icons.book),
-                          ),
-                          hint: Text(subjects.isEmpty
-                              ? 'Sin materias registradas'
-                              : 'Selecciona una materia'),
-                          items: subjects.map((subject) {
-                            return DropdownMenuItem<String>(
-                              value: subject.name,
-                              child: Row(
-                                children: [
-                                  CircleAvatar(
-                                    radius: 7,
-                                    backgroundColor: subject.color,
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: currentVal,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Materia',
+                          prefixIcon: Icon(Icons.book),
+                        ),
+                        hint: Text(subjects.isEmpty
+                            ? 'Sin materias registradas'
+                            : 'Selecciona una materia'),
+                        items: subjects.map((subject) {
+                          return DropdownMenuItem<String>(
+                            value: subject.name,
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 7,
+                                  backgroundColor: subject.color,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    subject.name,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                  const SizedBox(width: 10),
-                                  Text(subject.name),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (val) {
-                            setState(() => _selectedSubjectName = val);
-                          },
-                          validator: (val) =>
-                              (val == null || val.isEmpty) ? 'Selecciona una materia' : null,
-                        ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (val) {
+                          setState(() => _selectedSubjectName = val);
+                        },
+                        validator: (val) =>
+                            (val == null || val.isEmpty) ? 'Selecciona una materia' : null,
                       ),
-                      const SizedBox(width: 8),
-                      IconButton.filledTonal(
-                        onPressed: _showQuickAddSubjectDialog,
-                        icon: const Icon(Icons.add),
-                        tooltip: 'Agregar nueva materia',
-                        style: IconButton.styleFrom(
-                          padding: const EdgeInsets.all(16),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
+                    ),
+                    const SizedBox(width: 8),
+                    FieldAddButton(
+                      onPressed: _showQuickAddSubjectDialog,
+                      tooltip: 'Agregar nueva materia',
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 16),
 
-              DropdownButtonFormField<RepeatOption>(
-                initialValue: _selectedRepeatOption,
-                decoration: const InputDecoration(
-                  labelText: 'Repetir tarea',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.repeat),
-                ),
-                items: const [
-                  DropdownMenuItem(value: RepeatOption.none, child: Text('Sin repetición')),
-                  DropdownMenuItem(value: RepeatOption.daily, child: Text('Diariamente')),
-                  DropdownMenuItem(value: RepeatOption.weekly, child: Text('Semanalmente')),
-                  DropdownMenuItem(value: RepeatOption.monthly, child: Text('Mensualmente')),
-                ],
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() => _selectedRepeatOption = val);
-                  }
-                },
+            DropdownButtonFormField<RepeatOption>(
+              initialValue: _selectedRepeatOption,
+              decoration: const InputDecoration(
+                labelText: 'Repetir tarea',
+                prefixIcon: Icon(Icons.repeat),
               ),
-              const SizedBox(height: 16),
+              items: const [
+                DropdownMenuItem(value: RepeatOption.none, child: Text('Sin repetición')),
+                DropdownMenuItem(value: RepeatOption.daily, child: Text('Diariamente')),
+                DropdownMenuItem(value: RepeatOption.weekly, child: Text('Semanalmente')),
+                DropdownMenuItem(value: RepeatOption.monthly, child: Text('Mensualmente')),
+              ],
+              onChanged: (val) {
+                if (val != null) {
+                  setState(() => _selectedRepeatOption = val);
+                }
+              },
+            ),
+            const SizedBox(height: 16),
 
-              ListTile(
-                shape: RoundedRectangleBorder(
-                  side: BorderSide(color: Colors.grey.shade400),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                leading: const Icon(Icons.calendar_today),
-                title: const Text('Fecha de entrega'),
-                subtitle: Text(
+            PickerField(
+              label: 'Fecha de entrega',
+              value:
                   '${_selectedDueDate.day}/${_selectedDueDate.month}/${_selectedDueDate.year}',
-                ),
-                trailing: const Icon(Icons.arrow_drop_down),
-                onTap: _pickDueDate,
-              ),
-              const SizedBox(height: 24),
+              icon: Icons.calendar_today,
+              onTap: _pickDueDate,
+            ),
+            const SizedBox(height: 24),
 
-              ElevatedButton.icon(
-                onPressed: _saveTask,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                icon: const Icon(Icons.save),
-                label: Text(
-                  isEditing ? 'Guardar Cambios' : 'Crear Tarea',
-                  style: const TextStyle(fontSize: 16),
-                ),
-              ),
-            ],
-          ),
+            FormSubmitButton(
+              onPressed: _saveTask,
+              icon: Icons.save_rounded,
+              label: isEditing ? 'Guardar Cambios' : 'Crear Tarea',
+            ),
+          ],
         ),
       ),
     );

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,6 +29,9 @@ class BackupStorageService {
   static const String _keyNotes = 'sked_task_notes';
 
   bool _isSyncing = false;
+  bool _isBackupInProgress = false;
+
+  bool get isBackupInProgress => _isBackupInProgress;
 
   late final SubjectController _subjectController;
   late final ScheduleController _scheduleController;
@@ -195,53 +199,178 @@ class BackupStorageService {
 
   String _generateFileName() {
     final now = DateTime.now();
-    final y = now.year.toString().padLeft(4, '0');
-    final m = now.month.toString().padLeft(2, '0');
-    final d = now.day.toString().padLeft(2, '0');
-    return 'sked_task_respaldo_$y-$m-$d.json';
+    String two(int n) => n.toString().padLeft(2, '0');
+    final date = '${now.year}${two(now.month)}${two(now.day)}';
+    return 'sked_task_backup_${date}_${two(now.hour)}${two(now.minute)}.json';
   }
 
   bool get _isMobile => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
+  Rect? _safeOriginRect(BuildContext context) {
+    final renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox ||
+        !renderObject.attached ||
+        !renderObject.hasSize ||
+        renderObject.size.isEmpty) {
+      return null;
+    }
+    return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+  }
+
+  void _showToast(
+    BuildContext targetContext, {
+    required ToastificationType type,
+    required String title,
+    String? description,
+    Duration duration = const Duration(seconds: 4),
+  }) {
+    toastification.show(
+      context: targetContext,
+      type: type,
+      style: ToastificationStyle.flat,
+      title: Text(title),
+      description: description != null ? Text(description) : null,
+      autoCloseDuration: duration,
+    );
+  }
+
+  void _showMountedToast(
+    BuildContext? primaryContext,
+    BuildContext? fallbackContext, {
+    required ToastificationType type,
+    required String title,
+    String? description,
+    Duration duration = const Duration(seconds: 4),
+  }) {
+    if (primaryContext != null && primaryContext.mounted) {
+      _showToast(
+        primaryContext,
+        type: type,
+        title: title,
+        description: description,
+        duration: duration,
+      );
+      return;
+    }
+    if (fallbackContext != null && fallbackContext.mounted) {
+      _showToast(
+        fallbackContext,
+        type: type,
+        title: title,
+        description: description,
+        duration: duration,
+      );
+    }
+  }
+
+  String _formatPlatformError(Object error) {
+    if (error is FormatException) return error.message;
+    if (error is PlatformException) {
+      switch (error.code) {
+        case 'already_active':
+        case 'multiple_request':
+          return 'Ya hay una operación de archivos en curso. Espera un momento e inténtalo de nuevo.';
+        case 'explorer_not_found':
+          return 'No se encontró una aplicación de archivos compatible en este dispositivo.';
+        default:
+          return error.message?.isNotEmpty == true
+              ? error.message!
+              : 'Error del sistema (${error.code}).';
+      }
+    }
+    return '$error';
+  }
+
   /// Exporta el respaldo completo.
   ///
-  /// * [viaShareSheet] = false: abre el selector nativo "Guardar como". En
-  ///   Android permite elegir Google Drive (u otro proveedor de documentos) y
-  ///   en iOS la app Archivos / iCloud Drive.
-  /// * [viaShareSheet] = true (solo móvil): abre el menú de compartir del
-  ///   sistema con el archivo .json adjunto.
+  /// * [viaShareSheet] = false: abre el diálogo "Guardar como" del sistema. En
+  ///   el celular permite elegir una carpeta del dispositivo (p. ej. Descargas).
+  /// * [viaShareSheet] = true (solo móvil): crea el .json en el directorio
+  ///   temporal y abre el menú de compartir (Drive, correo, WhatsApp…).
   Future<bool> exportBackup(
     BuildContext context, {
+    BuildContext? feedbackContext,
     bool viaShareSheet = false,
   }) async {
+    if (_isBackupInProgress) return false;
+    _isBackupInProgress = true;
+
     try {
       final jsonString = generateBackupJsonString();
       final fileName = _generateFileName();
 
-      // Guardar el origen visual para iPad/Mac antes de operaciones asíncronas
-      final box = context.findRenderObject() as RenderBox?;
-      final originRect = box != null
-          ? box.localToGlobal(Offset.zero) & box.size
-          : null;
+      // Guardar el origen visual para iPad/Mac antes de operaciones asíncronas.
+      final originRect = _safeOriginRect(context);
 
       if (viaShareSheet && _isMobile) {
         final tempDir = await getTemporaryDirectory();
-        final filePath = '${tempDir.path}/$fileName';
+        final shareDir = Directory(
+          '${tempDir.path}${Platform.pathSeparator}backup_share',
+        );
+        if (await shareDir.exists()) {
+          await for (final entity in shareDir.list()) {
+            if (entity is File && entity.path.endsWith('.json')) {
+              try {
+                await entity.delete();
+              } catch (_) {}
+            }
+          }
+        } else {
+          await shareDir.create(recursive: true);
+        }
+
+        final filePath = '${shareDir.path}${Platform.pathSeparator}$fileName';
         final file = File(filePath);
-        await file.writeAsString(jsonString);
+        await file.writeAsString(jsonString, flush: true);
+
+        // En Android muchas apps (WhatsApp, correo) rechazan 'application/json'
+        // en ACTION_SEND; 'application/octet-stream' permite adjuntarlo como
+        // documento conservando la extensión .json del archivo.
+        final shareMimeType = Platform.isAndroid
+            ? 'application/octet-stream'
+            : 'application/json';
 
         final xFile = XFile(
           filePath,
-          mimeType: 'application/json',
+          mimeType: shareMimeType,
           name: fileName,
         );
 
-        await SharePlus.instance.share(
+        final shareResult = await SharePlus.instance.share(
           ShareParams(
             files: [xFile],
-            subject: 'Respaldo Sked & Task',
+            title: 'Respaldo Sked Task',
+            subject: 'Respaldo Sked Task',
             sharePositionOrigin: originRect,
           ),
+        );
+
+        if (shareResult.status == ShareResultStatus.dismissed) {
+          return false;
+        }
+        if (shareResult.status == ShareResultStatus.unavailable) {
+          _showMountedToast(
+            context.mounted ? context : null,
+            feedbackContext != null && feedbackContext.mounted
+                ? feedbackContext
+                : null,
+            type: ToastificationType.warning,
+            title: 'No se pudo abrir el menú de compartir',
+            description:
+                'Comprueba que tengas Drive, correo u otra app compatible e inténtalo de nuevo.',
+            duration: const Duration(seconds: 5),
+          );
+          return false;
+        }
+
+        _showMountedToast(
+          context.mounted ? context : null,
+          feedbackContext != null && feedbackContext.mounted
+              ? feedbackContext
+              : null,
+          type: ToastificationType.success,
+          title: 'Respaldo listo para compartir',
+          description: fileName,
         );
         return true;
       }
@@ -263,29 +392,30 @@ class BackupStorageService {
           ? saveUri.toFilePath()
           : 'Guardado en la ubicación seleccionada';
 
-      if (context.mounted) {
-        toastification.show(
-          context: context,
-          type: ToastificationType.success,
-          style: ToastificationStyle.flat,
-          title: const Text('Respaldo exportado exitosamente'),
-          description: Text(displayPath),
-          autoCloseDuration: const Duration(seconds: 4),
-        );
-      }
+      _showMountedToast(
+        context.mounted ? context : null,
+        feedbackContext != null && feedbackContext.mounted
+            ? feedbackContext
+            : null,
+        type: ToastificationType.success,
+        title: 'Respaldo exportado exitosamente',
+        description: displayPath,
+      );
       return true;
     } catch (e) {
-      if (context.mounted) {
-        toastification.show(
-          context: context,
-          type: ToastificationType.error,
-          style: ToastificationStyle.flat,
-          title: const Text('Error al exportar respaldo'),
-          description: Text('$e'),
-          autoCloseDuration: const Duration(seconds: 4),
-        );
-      }
+      _showMountedToast(
+        context.mounted ? context : null,
+        feedbackContext != null && feedbackContext.mounted
+            ? feedbackContext
+            : null,
+        type: ToastificationType.error,
+        title: 'Error al exportar respaldo',
+        description: _formatPlatformError(e),
+        duration: const Duration(seconds: 5),
+      );
       return false;
+    } finally {
+      _isBackupInProgress = false;
     }
   }
 
@@ -366,33 +496,50 @@ class BackupStorageService {
   /// Abre el selector nativo de archivos (incluye Google Drive en Android e
   /// iCloud Drive en iOS) y valida el respaldo elegido. Devuelve `null` si el
   /// usuario cancela o si el archivo no es válido (mostrando el motivo).
-  Future<BackupData?> pickAndValidateBackup(BuildContext context) async {
+  Future<BackupData?> pickAndValidateBackup(
+    BuildContext context, {
+    BuildContext? feedbackContext,
+  }) async {
+    if (_isBackupInProgress) return null;
+    _isBackupInProgress = true;
+
     try {
+      // En móvil varios proveedores (WhatsApp, Drive) etiquetan los .json como
+      // octet-stream o text/plain, lo que los deshabilita con FileType.custom.
       final pickedFiles = await FilePicker.pickFiles(
         dialogTitle: 'Seleccionar respaldo (.json)',
-        type: FileType.custom,
-        allowedExtensions: ['json'],
+        type: _isMobile ? FileType.any : FileType.custom,
+        allowedExtensions: _isMobile ? null : ['json'],
       );
 
       if (pickedFiles.isEmpty) {
         return null;
       }
 
-      final content = await pickedFiles.first.xFile.readAsString();
-      return parseBackup(content);
-    } catch (e) {
-      final message = e is FormatException ? e.message : '$e';
-      if (context.mounted) {
-        toastification.show(
-          context: context,
-          type: ToastificationType.error,
-          style: ToastificationStyle.flat,
-          title: const Text('No se pudo importar el respaldo'),
-          description: Text(message),
-          autoCloseDuration: const Duration(seconds: 5),
+      final picked = pickedFiles.first;
+      if (picked.name.isNotEmpty &&
+          !picked.name.toLowerCase().endsWith('.json')) {
+        throw const FormatException(
+          'Selecciona un archivo de respaldo con extensión .json.',
         );
       }
+
+      final content = await picked.xFile.readAsString();
+      return parseBackup(content);
+    } catch (e) {
+      _showMountedToast(
+        context.mounted ? context : null,
+        feedbackContext != null && feedbackContext.mounted
+            ? feedbackContext
+            : null,
+        type: ToastificationType.error,
+        title: 'No se pudo importar el respaldo',
+        description: _formatPlatformError(e),
+        duration: const Duration(seconds: 5),
+      );
       return null;
+    } finally {
+      _isBackupInProgress = false;
     }
   }
 

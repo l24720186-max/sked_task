@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
+import '../../../core/widgets/add_action_button.dart';
 import '../../../core/widgets/delete_confirmation_dialog.dart';
 import '../../../core/widgets/empty_state_widget.dart';
 import '../../../core/widgets/module_title_badge.dart';
+import '../../../core/widgets/panel_header.dart';
+import '../../../core/widgets/slidable_action_card.dart';
 import '../../subjects/subject_controller.dart';
 import '../note_controller.dart';
 import '../note_model.dart';
@@ -26,10 +29,15 @@ class NotesScreen extends StatefulWidget {
 }
 
 class _NotesScreenState extends State<NotesScreen> {
+  /// En pantallas angostas: false = vista de apuntes, true = resumen.
+  bool _showSummary = false;
   String? _selectedSubjectId;
   String? _selectedFolderId;
   String _searchQuery = '';
   final TextEditingController _searchCtrl = TextEditingController();
+
+  bool get _canCreateFolder =>
+      _selectedSubjectId != null && _selectedFolderId == null;
 
   @override
   void dispose() {
@@ -80,7 +88,6 @@ class _NotesScreenState extends State<NotesScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Nueva Carpeta'),
         content: TextField(
           controller: ctrl,
@@ -88,8 +95,6 @@ class _NotesScreenState extends State<NotesScreen> {
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
             hintText: 'Nombre de la carpeta',
-            border:
-                OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
         ),
         actions: [
@@ -97,7 +102,7 @@ class _NotesScreenState extends State<NotesScreen> {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancelar'),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () {
               if (ctrl.text.trim().isNotEmpty) Navigator.pop(ctx, true);
             },
@@ -126,15 +131,12 @@ class _NotesScreenState extends State<NotesScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Renombrar Carpeta'),
         content: TextField(
           controller: ctrl,
           autofocus: true,
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
-            border:
-                OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
         ),
         actions: [
@@ -142,7 +144,7 @@ class _NotesScreenState extends State<NotesScreen> {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancelar'),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () {
               if (ctrl.text.trim().isNotEmpty) Navigator.pop(ctx, true);
             },
@@ -161,6 +163,11 @@ class _NotesScreenState extends State<NotesScreen> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isMobile = MediaQuery.sizeOf(context).width < 720;
+    final showFab = isMobile && !_showSummary;
+    final double listBottomPadding = isMobile
+        ? AddActionFab.listBottomPadding(count: _canCreateFolder ? 2 : 1)
+        : 24;
 
     return Scaffold(
       appBar: AppBar(
@@ -170,6 +177,22 @@ class _NotesScreenState extends State<NotesScreen> {
         ),
         centerTitle: false,
         elevation: 0,
+        actions: [
+          if (!isMobile) ...[
+            if (_canCreateFolder)
+              AddActionBarButton(
+                onPressed: _showNewFolderDialog,
+                icon: Icons.create_new_folder_rounded,
+                label: 'Nueva Carpeta',
+                secondary: true,
+              ),
+            AddActionBarButton(
+              onPressed: () => _openNoteForm(),
+              icon: Icons.edit_note_rounded,
+              label: 'Nueva Nota',
+            ),
+          ],
+        ],
       ),
       body: ListenableBuilder(
         listenable: Listenable.merge([
@@ -177,75 +200,100 @@ class _NotesScreenState extends State<NotesScreen> {
           widget.subjectController,
         ]),
         builder: (context, _) {
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final isMobile = constraints.maxWidth < 720;
-              final leftSection = _buildLeftSection(context);
-              final rightSection = _buildRightPanel(context);
+          final leftSection = _buildLeftSection(
+            context,
+            listBottomPadding: listBottomPadding,
+          );
+          final rightSection = _buildRightPanel(context);
 
-              if (isMobile) {
-                return Column(
-                  children: [
-                    Expanded(child: leftSection),
-                    ExpansionTile(
-                      title: const Text(
-                        '📊 Ver Resumen de Apuntes',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                      children: [
-                        SizedBox(height: 320, child: rightSection),
+          if (isMobile) {
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(
+                          value: false,
+                          icon: Icon(Icons.sticky_note_2_outlined),
+                          label: Text('Apuntes'),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          icon: Icon(Icons.pie_chart_rounded),
+                          label: Text('Resumen'),
+                        ),
                       ],
+                      selected: {_showSummary},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (sel) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _showSummary = sel.first);
+                      },
                     ),
-                  ],
-                );
-              }
-
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 2, child: leftSection),
-                  VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color:
-                        colorScheme.outlineVariant.withValues(alpha: 0.3),
                   ),
-                  Expanded(flex: 1, child: rightSection),
-                ],
-              );
-            },
+                ),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: KeyedSubtree(
+                      key: ValueKey<bool>(_showSummary),
+                      child: _showSummary ? rightSection : leftSection,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 2, child: leftSection),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+              ),
+              Expanded(flex: 1, child: rightSection),
+            ],
           );
         },
       ),
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          FloatingActionButton.extended(
-            heroTag: 'fab_folder',
-            onPressed: _showNewFolderDialog,
-            icon: const Icon(Icons.create_new_folder_rounded),
-            label: const Text('Nueva Carpeta'),
-            backgroundColor:
-                Theme.of(context).colorScheme.secondaryContainer,
-            foregroundColor:
-                Theme.of(context).colorScheme.onSecondaryContainer,
-          ),
-          const SizedBox(height: 10),
-          FloatingActionButton.extended(
-            heroTag: 'fab_note',
-            onPressed: () => _openNoteForm(),
-            icon: const Icon(Icons.edit_note_rounded),
-            label: const Text('Nueva Nota'),
-          ),
-        ],
-      ),
+      floatingActionButton: showFab
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (_canCreateFolder) ...[
+                  AddActionFab(
+                    heroTag: 'fab_folder',
+                    onPressed: _showNewFolderDialog,
+                    icon: Icons.create_new_folder_rounded,
+                    label: 'Nueva Carpeta',
+                    secondary: true,
+                  ),
+                  const SizedBox(height: AddActionFab.gap),
+                ],
+                AddActionFab(
+                  heroTag: 'fab_note',
+                  onPressed: () => _openNoteForm(),
+                  icon: Icons.edit_note_rounded,
+                  label: 'Nueva Nota',
+                ),
+              ],
+            )
+          : null,
     );
   }
 
   // ─── Sección izquierda ───────────────────────────────────────────────────
-  Widget _buildLeftSection(BuildContext context) {
+  Widget _buildLeftSection(
+    BuildContext context, {
+    required double listBottomPadding,
+  }) {
     final colorScheme = Theme.of(context).colorScheme;
     final subjects = widget.subjectController.subjects;
 
@@ -310,9 +358,6 @@ class _NotesScreenState extends State<NotesScreen> {
                   : null,
               contentPadding:
                   const EdgeInsets.symmetric(vertical: 10),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
             ),
             onChanged: (v) => setState(() => _searchQuery = v),
           ),
@@ -321,8 +366,8 @@ class _NotesScreenState extends State<NotesScreen> {
 
         Expanded(
           child: _searchQuery.isNotEmpty
-              ? _buildSearchResults(context)
-              : _buildBrowseView(context),
+              ? _buildSearchResults(context, listBottomPadding: listBottomPadding)
+              : _buildBrowseView(context, listBottomPadding: listBottomPadding),
         ),
       ],
     );
@@ -378,7 +423,10 @@ class _NotesScreenState extends State<NotesScreen> {
   }
 
   // ─── Vista de navegación ─────────────────────────────────────────────────
-  Widget _buildBrowseView(BuildContext context) {
+  Widget _buildBrowseView(
+    BuildContext context, {
+    required double listBottomPadding,
+  }) {
     final colorScheme = Theme.of(context).colorScheme;
     final noteCtrl = widget.noteController;
     final subjects = widget.subjectController.subjects;
@@ -445,9 +493,13 @@ class _NotesScreenState extends State<NotesScreen> {
                         'No hay notas en "${folder.name}". ¡Crea la primera!',
                     buttonLabel: 'Nueva Nota',
                     buttonIcon: Icons.edit_note_rounded,
-                    onButtonPressed: () => _openNoteForm(),
-                  )
-                : _buildNotesList(context, notesInFolder),
+                  onButtonPressed: () => _openNoteForm(),
+                )
+              : _buildNotesList(
+                  context,
+                  notesInFolder,
+                  bottomPadding: listBottomPadding,
+                ),
           ),
         ],
       );
@@ -476,7 +528,7 @@ class _NotesScreenState extends State<NotesScreen> {
     }
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 100),
+      padding: EdgeInsets.fromLTRB(12, 8, 12, listBottomPadding),
       children: [
         if (folders.isNotEmpty) ...[
           _sectionHeader(
@@ -527,53 +579,64 @@ class _NotesScreenState extends State<NotesScreen> {
         ? subjectMatch.first.color
         : colorScheme.primary;
 
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: subjectColor.withValues(alpha: 0.3)),
-      ),
-      child: ListTile(
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: subjectColor.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(8),
+    void confirmDelete() {
+      showDeleteConfirmationDialog(
+        context: context,
+        title: 'Eliminar carpeta',
+        message:
+            '¿Eliminar "${folder.name}"? Sus notas quedarán sueltas en la materia.',
+        onConfirm: () => widget.noteController.deleteFolder(folder.id),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SlidableActionCard(
+        slidableKey: ValueKey('folder_${folder.id}'),
+        editLabel: 'Renombrar',
+        borderRadius: 12,
+        onEdit: () => _renameFolder(folder),
+        onDelete: confirmDelete,
+        child: Card(
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: subjectColor.withValues(alpha: 0.3)),
           ),
-          child: Icon(Icons.folder_rounded,
-              color: subjectColor, size: 24),
-        ),
-        title: Text(folder.name,
-            style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(
-          '$count ${count == 1 ? 'nota' : 'notas'}',
-          style: const TextStyle(fontSize: 12),
-        ),
-        trailing: PopupMenuButton<String>(
-          onSelected: (value) {
-            if (value == 'rename') _renameFolder(folder);
-            if (value == 'delete') {
-              showDeleteConfirmationDialog(
-                context: context,
-                title: 'Eliminar carpeta',
-                message:
-                    '¿Eliminar "${folder.name}"? Sus notas quedarán sueltas en la materia.',
-                onConfirm: () =>
-                    widget.noteController.deleteFolder(folder.id),
-              );
-            }
-          },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'rename', child: Text('Renombrar')),
-            PopupMenuItem(
-              value: 'delete',
-              child: Text('Eliminar carpeta',
-                  style: TextStyle(color: Colors.red)),
+          child: ListTile(
+            leading: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: subjectColor.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(Icons.folder_rounded,
+                  color: subjectColor, size: 24),
             ),
-          ],
+            title: Text(folder.name,
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text(
+              '$count ${count == 1 ? 'nota' : 'notas'}',
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: PopupMenuButton<String>(
+              onSelected: (value) {
+                if (value == 'rename') _renameFolder(folder);
+                if (value == 'delete') confirmDelete();
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'rename', child: Text('Renombrar')),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text('Eliminar carpeta',
+                      style: TextStyle(color: Colors.red)),
+                ),
+              ],
+            ),
+            onTap: () => _openFolder(folder),
+          ),
         ),
-        onTap: () => _openFolder(folder),
       ),
     ).animate().fadeIn(duration: 300.ms).slideY(begin: 0.05, end: 0);
   }
@@ -582,6 +645,7 @@ class _NotesScreenState extends State<NotesScreen> {
     BuildContext context,
     List<NoteModel> rawNotes, {
     bool embedded = false,
+    double bottomPadding = 100,
   }) {
     final sorted = [...rawNotes]..sort((a, b) {
         if (a.isPinned && !b.isPinned) return -1;
@@ -594,7 +658,7 @@ class _NotesScreenState extends State<NotesScreen> {
 
     if (embedded) return Column(children: children);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 100),
+      padding: EdgeInsets.fromLTRB(12, 8, 12, bottomPadding),
       children: children,
     );
   }
@@ -620,128 +684,138 @@ class _NotesScreenState extends State<NotesScreen> {
       if (folderMatch.isNotEmpty) folderName = folderMatch.first.name;
     }
 
-    return Card(
-      elevation: note.isPinned ? 1 : 0,
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: note.isPinned
-              ? colorScheme.primary.withValues(alpha: 0.5)
-              : subjectColor.withValues(alpha: 0.25),
-          width: note.isPinned ? 1.5 : 1,
-        ),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => _openNoteForm(noteToEdit: note),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+    void confirmDelete() {
+      showDeleteConfirmationDialog(
+        context: context,
+        title: 'Eliminar nota',
+        message:
+            '¿Eliminar "${note.title}"? Esta acción no se puede deshacer.',
+        onConfirm: () => widget.noteController.deleteNote(note.id),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: SlidableActionCard(
+        slidableKey: ValueKey('note_${note.id}'),
+        borderRadius: 14,
+        onEdit: () => _openNoteForm(noteToEdit: note),
+        onDelete: confirmDelete,
+        child: Card(
+          elevation: note.isPinned ? 1 : 0,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(
+              color: note.isPinned
+                  ? colorScheme.primary.withValues(alpha: 0.5)
+                  : subjectColor.withValues(alpha: 0.25),
+              width: note.isPinned ? 1.5 : 1,
+            ),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => _openNoteForm(noteToEdit: note),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (note.isPinned) ...[
-                    Icon(Icons.push_pin_rounded,
-                        size: 15, color: colorScheme.primary),
-                    const SizedBox(width: 4),
-                  ],
-                  Expanded(
-                    child: Text(
-                      note.title,
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleSmall
-                          ?.copyWith(fontWeight: FontWeight.bold),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
                   Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      IconButton(
-                        constraints: const BoxConstraints(),
-                        padding: const EdgeInsets.all(4),
-                        tooltip: note.isPinned
-                            ? 'Quitar de importantes'
-                            : 'Marcar como importante',
-                        icon: Icon(
-                          note.isPinned
-                              ? Icons.push_pin_rounded
-                              : Icons.push_pin_outlined,
-                          size: 18,
-                          color: note.isPinned
-                              ? colorScheme.primary
-                              : null,
+                      if (note.isPinned) ...[
+                        Icon(Icons.push_pin_rounded,
+                            size: 15, color: colorScheme.primary),
+                        const SizedBox(width: 4),
+                      ],
+                      Expanded(
+                        child: Text(
+                          note.title,
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleSmall
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          widget.noteController.togglePin(note.id);
-                        },
                       ),
-                      IconButton(
-                        constraints: const BoxConstraints(),
-                        padding: const EdgeInsets.all(4),
-                        tooltip: 'Eliminar nota',
-                        icon: const Icon(
-                          Icons.delete_outline_rounded,
-                          size: 18,
-                          color: Colors.redAccent,
-                        ),
-                        onPressed: () {
-                          showDeleteConfirmationDialog(
-                            context: context,
-                            title: 'Eliminar nota',
-                            message:
-                                '¿Eliminar "${note.title}"? Esta acción no se puede deshacer.',
-                            onConfirm: () =>
-                                widget.noteController.deleteNote(note.id),
-                          );
-                        },
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            constraints: const BoxConstraints(),
+                            padding: const EdgeInsets.all(4),
+                            tooltip: note.isPinned
+                                ? 'Quitar de importantes'
+                                : 'Marcar como importante',
+                            icon: Icon(
+                              note.isPinned
+                                  ? Icons.push_pin_rounded
+                                  : Icons.push_pin_outlined,
+                              size: 18,
+                              color: note.isPinned
+                                  ? colorScheme.primary
+                                  : null,
+                            ),
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              widget.noteController.togglePin(note.id);
+                            },
+                          ),
+                          IconButton(
+                            constraints: const BoxConstraints(),
+                            padding: const EdgeInsets.all(4),
+                            tooltip: 'Eliminar nota',
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 18,
+                              color: Colors.redAccent,
+                            ),
+                            onPressed: confirmDelete,
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                children: [
-                  _badge(context,
-                      icon: Icons.book_rounded,
-                      label: subjectName,
-                      color: subjectColor),
-                  if (folderName != null)
-                    _badge(context,
-                        icon: Icons.folder_rounded,
-                        label: folderName,
-                        color: colorScheme.secondary),
-                ],
-              ),
-              if (note.content.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                RichNoteText(
-                  note.content,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: colorScheme.onSurfaceVariant,
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      _badge(context,
+                          icon: Icons.book_rounded,
+                          label: subjectName,
+                          color: subjectColor),
+                      if (folderName != null)
+                        _badge(context,
+                            icon: Icons.folder_rounded,
+                            label: folderName,
+                            color: colorScheme.secondary),
+                    ],
                   ),
-                ),
-              ],
-              const SizedBox(height: 8),
-              Text(
-                _formatDate(note.updatedAt),
-                style: TextStyle(
-                  fontSize: 11,
-                  color: colorScheme.onSurfaceVariant
-                      .withValues(alpha: 0.7),
-                ),
+                  if (note.content.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    RichNoteText(
+                      note.content,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Text(
+                    _formatDate(note.updatedAt),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: colorScheme.onSurfaceVariant
+                          .withValues(alpha: 0.7),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -766,19 +840,26 @@ class _NotesScreenState extends State<NotesScreen> {
         children: [
           Icon(icon, size: 11, color: color),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: color),
+                color: color,
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildSearchResults(BuildContext context) {
+  Widget _buildSearchResults(
+    BuildContext context, {
+    required double listBottomPadding,
+  }) {
     final results = widget.noteController.search(_searchQuery);
     if (results.isEmpty) {
       return EmptyStateWidget(
@@ -788,7 +869,11 @@ class _NotesScreenState extends State<NotesScreen> {
             'No se encontraron notas que coincidan con "$_searchQuery".',
       );
     }
-    return _buildNotesList(context, results);
+    return _buildNotesList(
+      context,
+      results,
+      bottomPadding: listBottomPadding,
+    );
   }
 
   // ─── Panel derecho (1/3) ─────────────────────────────────────────────────
@@ -807,43 +892,11 @@ class _NotesScreenState extends State<NotesScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Header
-          Container(
-            padding: const EdgeInsets.symmetric(
-                horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: colorScheme.primary,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.analytics_rounded,
-                    color: Colors.white, size: 20),
-                const SizedBox(width: 8),
-                Text(
-                  'Resumen de Apuntes',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                ),
-              ],
-            ),
-          ),
+          const PanelHeader(icon: Icons.analytics_rounded, title: 'Resumen de Apuntes'),
           const SizedBox(height: 16),
 
           // Estadísticas
           Card(
-            elevation: 0.5,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(
-                  color:
-                      colorScheme.outlineVariant.withValues(alpha: 0.3)),
-            ),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -897,13 +950,6 @@ class _NotesScreenState extends State<NotesScreen> {
           // Distribución por materia
           if (subjects.isNotEmpty)
             Card(
-              elevation: 0.5,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(
-                    color: colorScheme.outlineVariant
-                        .withValues(alpha: 0.3)),
-              ),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(

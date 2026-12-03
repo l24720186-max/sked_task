@@ -1,6 +1,21 @@
 import 'package:flutter/material.dart';
 
 class SubjectModel {
+  /// Iconos que se pueden elegir. Al leer datos guardados se busca aquí el
+  /// icono en lugar de construirlo, porque Flutter solo incluye en la versión
+  /// final los iconos constantes. No quites ninguno: los datos y respaldos
+  /// existentes que lo usen mostrarían el predeterminado.
+  static const List<IconData> availableIcons = [
+    Icons.book_rounded,
+    Icons.code,
+    Icons.storage,
+    Icons.calculate,
+    Icons.science,
+    Icons.palette,
+    Icons.language,
+    Icons.history_edu,
+  ];
+
   final String id;
   final String name;
   final String teacher;
@@ -47,12 +62,14 @@ class SubjectModel {
       name: json['name'] as String,
       teacher: (json['teacher'] as String?) ?? '',
       color: Color(json['color'] as int),
-      icon: _iconFromCodePoint(json['icon'] as int),
+      icon: _iconFromCodePoint(json['icon'] as int?),
     );
   }
 
-  static IconData _iconFromCodePoint(int codePoint) {
-    // ignore: non_const_argument_for_const_parameter
-    return IconData(codePoint, fontFamily: 'MaterialIcons');
+  static IconData _iconFromCodePoint(int? codePoint) {
+    return availableIcons.firstWhere(
+      (icon) => icon.codePoint == codePoint,
+      orElse: () => Icons.book_rounded,
+    );
   }
 }

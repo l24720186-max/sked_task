@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Paleta de acento disponible para la aplicación. Cada una genera
 /// su versión clara y oscura a partir del mismo color semilla.
@@ -55,25 +54,91 @@ class AppTheme {
     );
   }
 
+  /// Fuente incluida en `assets/fonts` y declarada en `pubspec.yaml`. Al estar
+  /// cargada desde el inicio, los textos se miden bien y funciona sin internet.
+  static const String fontFamily = 'PlusJakartaSans';
+
   static ThemeData build(AppPalette palette, Brightness brightness) {
     final colorScheme = colorSchemeFor(palette, brightness);
     final isDark = brightness == Brightness.dark;
+    final cardColor = isDark
+        ? colorScheme.surfaceContainerLow
+        : colorScheme.surfaceContainerLowest;
+    final text = ThemeData(
+      brightness: brightness,
+      fontFamily: fontFamily,
+    ).textTheme;
+
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+    );
+    final buttonText = text.labelLarge?.copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+    );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: colorScheme.surface,
       canvasColor: colorScheme.surface,
-      cardColor: isDark
-          ? colorScheme.surfaceContainerLow
-          : colorScheme.surfaceContainerLowest,
+      cardColor: cardColor,
+      fontFamily: fontFamily,
+      textTheme: text,
       cardTheme: CardThemeData(
-        color: isDark
-            ? colorScheme.surfaceContainerLow
-            : colorScheme.surfaceContainerLowest,
+        color: cardColor,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+          ),
+        ),
       ),
-      textTheme: GoogleFonts.plusJakartaSansTextTheme(
-        ThemeData(brightness: brightness).textTheme,
+      // Solo se define `border`: Material calcula el color según el estado y
+      // los campos con `InputBorder.none` siguen sin borde.
+      inputDecorationTheme: InputDecorationThemeData(
+        filled: true,
+        fillColor: isDark
+            ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.4)
+            : colorScheme.surfaceContainerLowest,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+        visualDensity: VisualDensity.standard,
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: buttonShape,
+          textStyle: buttonText,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          shape: buttonShape,
+          textStyle: buttonText,
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(shape: buttonShape, textStyle: buttonText),
+      ),
+      dialogTheme: DialogThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return text.labelMedium?.copyWith(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+            color: selected
+                ? colorScheme.onSurface
+                : colorScheme.onSurfaceVariant,
+          );
+        }),
       ),
     );
   }

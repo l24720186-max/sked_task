@@ -14,7 +14,6 @@ Future<bool?> showDeleteConfirmationDialog({
     context: context,
     builder: (BuildContext dialogContext) {
       return AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(title),
         content: Text(message),
         actions: [

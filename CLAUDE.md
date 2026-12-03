@@ -35,13 +35,13 @@ The code is split into features: `lib/features/<feature>/` holds `<x>_model.dart
 - `attachControllers` adds a listener to each controller. Any `notifyListeners()` automatically re-serializes that controller's whole list to `SharedPreferences` (keys `sked_task_*`). Controllers never save anything themselves. As a result, UI-only state that lives in a controller also triggers a full re-save whenever it calls `notifyListeners()`. `TaskController`'s filters (`setFilter`, `setSubjectFilter`, `setDateFilter`) are an example.
 - Loading, import and clear set `_isSyncing = true` so the bulk `setX(...)` calls don't trigger saves. Controllers therefore need `setX(list)` and `clear()` methods for these bulk operations.
 - JSON backup export/import (`file_picker`, `share_plus`, `path_provider`) uses the format `{app, version: 1, exportedAt, subjects, schedules, tasks, noteFolders, notes}`. If you change a model's `toJson`/`fromJson`, keep `fromJson` tolerant of older payloads, because both stored prefs and old backup files go through it.
-- Models store `Color` as `toARGB32()` and `IconData` as `codePoint`. They are rebuilt with `fontFamily: 'MaterialIcons'`.
+- Models store `Color` as `toARGB32()` and `IconData` as `codePoint`. Icons are looked up in the constant list `SubjectModel.availableIcons`; never build `IconData` at runtime, because it breaks release builds (icon tree shaking).
 
 **How records point to subjects. This is inconsistent, so watch out:**
 - `NoteModel` / `NoteFolderModel.subjectId` holds the subject's real `id`.
 - `TasksModel.subjectId` and `ScheduleModel.subjectId` actually hold the subject **name**. Forms save `subject.name`, and screens match with `s.name == item.subjectId`. Renaming a subject therefore breaks the link for tasks and schedules.
 - `SubjectController.deleteSubject` does not cascade. Tasks, schedules and notes for that subject stay behind.
 
-**UI conventions:** Material 3 with `ColorScheme.fromSeed(Colors.blue)` and the Google Fonts Plus Jakarta Sans font. Feedback toasts use `toastification` (the app is wrapped in `ToastificationWrapper`). Swipe actions use `flutter_slidable` and animations use `flutter_animate`. Interactions call `HapticFeedback.*`. Reusable pieces are in `lib/core/widgets/` (empty state, delete confirmation dialog, module title badge).
+**UI conventions:** Material 3 with `ColorScheme.fromSeed(Colors.blue)` and the Plus Jakarta Sans font, bundled in `assets/fonts/`. Feedback toasts use `toastification` (the app is wrapped in `ToastificationWrapper`). Swipe actions use `flutter_slidable` and animations use `flutter_animate`. Interactions call `HapticFeedback.*`. Reusable pieces are in `lib/core/widgets/` (empty state, delete confirmation dialog, module title badge).
 
 Several files are empty placeholders: `features/notes/notes_{controller,model,view}.dart`, `notes/views/notes_detail_screen.dart`, `features/tasks/tasks_view.dart`, `features/sync_backup/sync_controller.dart`. The live notes code is in `note_controller.dart` / `note_model.dart` (singular).

@@ -34,7 +34,6 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
-  google_fonts: ^6.2.1
   flutter_animate: ^4.5.2
   flutter_slidable: ^5.2.0
   toastification: ^3.2.2
@@ -56,9 +55,33 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
+
+# Iconos de la app. Tras cambiar el logo: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  image_path: assets/logo/logo_rounded.png
+  android: true
+  adaptive_icon_background: "#2F6FED"
+  adaptive_icon_foreground: assets/logo/logo_glyph.png
+  adaptive_icon_monochrome: assets/logo/logo_glyph.png
+  ios: true
+  image_path_ios: assets/logo/logo_square.png
+  remove_alpha_ios: true
+  web:
+    generate: true
+    image_path: assets/logo/logo_square.png
+    background_color: "#2F6FED"
+    theme_color: "#2F6FED"
+  windows:
+    generate: true
+    image_path: assets/logo/logo_rounded.png
+    icon_size: 256
+  macos:
+    generate: true
+    image_path: assets/logo/logo_rounded.png
 
 # The following section is specific to Flutter packages.
 flutter:
@@ -67,6 +90,23 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/logo/logo_glyph.png
+
+  fonts:
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/PlusJakartaSans-ExtraBold.ttf
+          weight: 800
 
   # To add assets to your application, add an assets section, like this:
   # assets:

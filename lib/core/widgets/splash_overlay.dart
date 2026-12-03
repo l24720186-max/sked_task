@@ -55,10 +55,10 @@ class _SplashOverlayState extends State<SplashOverlay> {
                         ),
                       ],
                     ),
-                    child: Icon(
-                      Icons.event_note_rounded,
-                      size: 52,
+                    child: Image.asset(
+                      'assets/logo/logo_glyph.png',
                       color: colorScheme.onPrimary,
+                      filterQuality: FilterQuality.medium,
                     ),
                   )
                   .animate()

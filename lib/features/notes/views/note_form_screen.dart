@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/widgets/form_widgets.dart';
 import '../note_controller.dart';
 import '../note_model.dart';
 import '../note_rich_text.dart';
@@ -115,18 +116,18 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
         centerTitle: false,
         elevation: 0,
         actions: [
-          TextButton.icon(
+          FilledButton.icon(
             onPressed: _save,
             icon: const Icon(Icons.check_rounded),
             label: const Text('Guardar'),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
         ],
       ),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: formPagePadding(context),
           children: [
             // ── Materia ────────────────────────────────────────────────
             Text(
@@ -185,13 +186,16 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
                         children: [
                           Icon(s.icon, color: s.color, size: 18),
                           const SizedBox(width: 6),
-                          Text(
-                            s.name,
-                            style: TextStyle(
-                              fontWeight: isSelected
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                              color: isSelected ? s.color : null,
+                          Flexible(
+                            child: Text(
+                              s.name,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: isSelected
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                color: isSelected ? s.color : null,
+                              ),
                             ),
                           ),
                         ],
@@ -229,10 +233,8 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
               DropdownButtonFormField<String?>(
                 key: ValueKey(_selectedFolderId),
                 initialValue: _selectedFolderId,
+                isExpanded: true,
                 decoration: InputDecoration(
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 12,
@@ -247,7 +249,7 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
                   ...foldersForSubject.map(
                     (f) => DropdownMenuItem<String?>(
                       value: f.id,
-                      child: Text(f.name),
+                      child: Text(f.name, overflow: TextOverflow.ellipsis),
                     ),
                   ),
                 ],
@@ -260,9 +262,6 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
               controller: _titleCtrl,
               decoration: InputDecoration(
                 labelText: 'Título',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
                 prefixIcon: const Icon(Icons.title_rounded),
               ),
               textCapitalization: TextCapitalization.sentences,
@@ -276,7 +275,7 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
             Container(
               decoration: BoxDecoration(
                 color: colorScheme.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: colorScheme.outline),
               ),
               clipBehavior: Clip.antiAlias,
@@ -296,6 +295,7 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
                     focusNode: _contentFocus,
                     decoration: const InputDecoration(
                       hintText: 'Escribe el contenido de tu nota…',
+                      filled: false,
                       border: InputBorder.none,
                       contentPadding: EdgeInsets.all(14),
                     ),
@@ -344,7 +344,13 @@ class _NoteFormScreenState extends State<NoteFormScreen> {
                 },
               ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 20),
+            FormSubmitButton(
+              onPressed: _save,
+              icon: Icons.save_rounded,
+              label: _isEditing ? 'Guardar Cambios' : 'Crear Nota',
+            ),
+            const SizedBox(height: 16),
           ],
         ),
       ),

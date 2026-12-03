@@ -4,9 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
+import '../../../core/widgets/add_action_button.dart';
 import '../../../core/widgets/delete_confirmation_dialog.dart';
 import '../../../core/widgets/empty_state_widget.dart';
+import '../../../core/widgets/form_widgets.dart';
 import '../../../core/widgets/module_title_badge.dart';
+import '../../../core/widgets/panel_header.dart';
+import '../../../core/widgets/slidable_action_card.dart';
 
 import '../../schedules/schedules_controller.dart';
 import '../../schedules/schedules_model.dart';
@@ -46,17 +50,6 @@ class _SubjectScreenState extends State<SubjectScreen> {
     Colors.pink,
   ];
 
-  final List<IconData> _availableIcons = const [
-    Icons.book_rounded,
-    Icons.code,
-    Icons.storage,
-    Icons.calculate,
-    Icons.science,
-    Icons.palette,
-    Icons.language,
-    Icons.history_edu,
-  ];
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -75,16 +68,13 @@ class _SubjectScreenState extends State<SubjectScreen> {
         elevation: 0,
         actions: [
           if (!isMobile)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: FilledButton.tonalIcon(
-                onPressed: () {
-                  HapticFeedback.lightImpact();
-                  _showSubjectDialog();
-                },
-                icon: const Icon(Icons.bookmark_add_rounded),
-                label: const Text('Agregar Materia'),
-              ),
+            AddActionBarButton(
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                _showSubjectDialog();
+              },
+              icon: Icons.bookmark_add_rounded,
+              label: 'Agregar Materia',
             ),
         ],
       ),
@@ -126,34 +116,48 @@ class _SubjectScreenState extends State<SubjectScreen> {
                   onButtonPressed: () => _showSubjectDialog(),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    12,
+                    16,
+                    isMobile ? AddActionFab.listBottomPadding() : 16,
                   ),
                   itemCount: subjects.length,
                   itemBuilder: (context, index) {
                     final subject = subjects[index];
-                    return AnimatedContainer(
-                      duration: Duration(milliseconds: 300 + (index * 50)),
-                      curve: Curves.easeOutCubic,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).cardColor,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: colorScheme.outlineVariant.withValues(
-                            alpha: 0.3,
-                          ),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: subject.color.withValues(alpha: 0.08),
-                            blurRadius: 8,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
+                    return SlidableActionCard(
+                      slidableKey: ValueKey(subject.id),
+                      padding: const EdgeInsets.only(bottom: 12),
+                      borderRadius: 16,
+                      onEdit: () => _showSubjectDialog(subjectToEdit: subject),
+                      onDelete: () => showDeleteConfirmationDialog(
+                        context: context,
+                        title: 'Eliminar materia',
+                        message:
+                            '¿Estás seguro de que deseas eliminar la materia "${subject.name}"? Esta acción no se puede deshacer.',
+                        onConfirm: () =>
+                            widget.controller.deleteSubject(subject.id),
                       ),
-                      child: ListTile(
+                      child: AnimatedContainer(
+                        duration: Duration(milliseconds: 300 + (index * 50)),
+                        curve: Curves.easeOutCubic,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).cardColor,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.3,
+                            ),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: subject.color.withValues(alpha: 0.08),
+                              blurRadius: 8,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: ListTile(
                         leading: CircleAvatar(
                           backgroundColor: subject.color.withValues(
                             alpha: 0.18,
@@ -220,6 +224,7 @@ class _SubjectScreenState extends State<SubjectScreen> {
                           ],
                         ),
                       ),
+                      ),
                     );
                   },
                 );
@@ -229,35 +234,7 @@ class _SubjectScreenState extends State<SubjectScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 10,
-                    horizontal: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(
-                        Icons.analytics_outlined,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Panel de Materias',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
+                const PanelHeader(icon: Icons.analytics_outlined, title: 'Panel de Materias'),
                 const SizedBox(height: 16),
 
                 SubjectSummaryCard(
@@ -371,13 +348,13 @@ class _SubjectScreenState extends State<SubjectScreen> {
         },
       ),
       floatingActionButton: showFab
-          ? FloatingActionButton.extended(
+          ? AddActionFab(
               onPressed: () {
                 HapticFeedback.lightImpact();
                 _showSubjectDialog();
               },
-              icon: const Icon(Icons.bookmark_add_rounded),
-              label: const Text('Agregar Materia'),
+              icon: Icons.bookmark_add_rounded,
+              label: 'Agregar Materia',
             )
           : null,
     );
@@ -404,9 +381,6 @@ class _SubjectScreenState extends State<SubjectScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
               title: Row(
                 children: [
                   CircleAvatar(
@@ -433,7 +407,6 @@ class _SubjectScreenState extends State<SubjectScreen> {
                       autofocus: true,
                       decoration: const InputDecoration(
                         labelText: 'Título de la tarea',
-                        border: OutlineInputBorder(),
                         prefixIcon: Icon(Icons.assignment_outlined),
                       ),
                     ),
@@ -443,19 +416,15 @@ class _SubjectScreenState extends State<SubjectScreen> {
                       maxLines: 2,
                       decoration: const InputDecoration(
                         labelText: 'Descripción (opcional)',
-                        border: OutlineInputBorder(),
                         prefixIcon: Icon(Icons.description_outlined),
                       ),
                     ),
                     const SizedBox(height: 12),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.calendar_today),
-                      title: const Text('Fecha de entrega'),
-                      subtitle: Text(
-                        '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
+                    PickerField(
+                      label: 'Fecha de entrega',
+                      value:
+                          '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}',
+                      icon: Icons.calendar_today,
                       onTap: () async {
                         final picked = await showDatePicker(
                           context: context,
@@ -478,7 +447,7 @@ class _SubjectScreenState extends State<SubjectScreen> {
                   onPressed: () => Navigator.pop(dialogContext),
                   child: const Text('Cancelar'),
                 ),
-                ElevatedButton(
+                FilledButton(
                   onPressed: () {
                     final title = titleController.text.trim();
                     if (title.isNotEmpty) {
@@ -521,7 +490,7 @@ class _SubjectScreenState extends State<SubjectScreen> {
       text: subjectToEdit?.teacher ?? '',
     );
     Color selectedColor = subjectToEdit?.color ?? _availableColors.first;
-    IconData selectedIcon = subjectToEdit?.icon ?? _availableIcons.first;
+    IconData selectedIcon = subjectToEdit?.icon ?? SubjectModel.availableIcons.first;
 
     showDialog(
       context: context,
@@ -529,9 +498,6 @@ class _SubjectScreenState extends State<SubjectScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
               title: Text(isEditing ? 'Editar Materia' : 'Nueva Materia'),
               content: SingleChildScrollView(
                 child: Column(
@@ -542,7 +508,6 @@ class _SubjectScreenState extends State<SubjectScreen> {
                       controller: nameController,
                       decoration: const InputDecoration(
                         labelText: 'Nombre de la materia',
-                        border: OutlineInputBorder(),
                         prefixIcon: Icon(Icons.book),
                       ),
                     ),
@@ -551,7 +516,6 @@ class _SubjectScreenState extends State<SubjectScreen> {
                       controller: teacherController,
                       decoration: const InputDecoration(
                         labelText: 'Nombre del docente / profesor',
-                        border: OutlineInputBorder(),
                         prefixIcon: Icon(Icons.person),
                       ),
                     ),
@@ -591,7 +555,7 @@ class _SubjectScreenState extends State<SubjectScreen> {
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
-                      children: _availableIcons.map((icon) {
+                      children: SubjectModel.availableIcons.map((icon) {
                         return ChoiceChip(
                           avatar: Icon(
                             icon,
@@ -617,7 +581,7 @@ class _SubjectScreenState extends State<SubjectScreen> {
                   onPressed: () => Navigator.pop(dialogContext),
                   child: const Text('Cancelar'),
                 ),
-                ElevatedButton(
+                FilledButton(
                   onPressed: () {
                     HapticFeedback.lightImpact();
                     if (nameController.text.trim().isNotEmpty) {
@@ -680,13 +644,6 @@ class SubjectSummaryCard extends StatelessWidget {
     final inactivePct = totalSubjects == 0 ? 0 : 100 - activePct;
 
     return Card(
-      elevation: 0.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-        ),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -962,13 +919,6 @@ class SubjectActivityBarChartCard extends StatelessWidget {
     final effectiveMax = maxCount == 0 ? 4 : maxCount + 1;
 
     return Card(
-      elevation: 0.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-        ),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -1125,14 +1075,6 @@ class SubjectEncouragementCard extends StatelessWidget {
     }
 
     return Card(
-      elevation: 0.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant
-              .withValues(alpha: 0.3),
-        ),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(12.0),
         child: Row(

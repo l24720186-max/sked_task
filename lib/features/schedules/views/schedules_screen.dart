@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
+import '../../../core/widgets/add_action_button.dart';
 import '../../../core/widgets/delete_confirmation_dialog.dart';
 import '../../../core/widgets/empty_state_widget.dart';
 import '../../../core/widgets/module_title_badge.dart';
+import '../../../core/widgets/panel_header.dart';
+import '../../../core/widgets/slidable_action_card.dart';
 import '../../subjects/subject_controller.dart';
 import '../../subjects/subject_model.dart';
 import '../schedules_controller.dart';
@@ -26,6 +29,9 @@ class ScheduleScreen extends StatefulWidget {
 }
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
+  /// En pantallas angostas: false = lista de horarios, true = resumen.
+  bool _showSummary = false;
+
   int _selectedDay = DateTime.now().weekday > 5
       ? 1
       : DateTime.now().weekday; // Lunes a Viernes por defecto
@@ -44,9 +50,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (ctx) => ScheduleFormSheet(
         initialDay: _selectedDay,
         subjectController: widget.subjectController,
@@ -59,6 +62,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isMobile = MediaQuery.sizeOf(context).width < 720;
+    final showFab = isMobile && !_showSummary;
 
     final schedulesSection = Column(
       children: [
@@ -112,7 +117,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               }
 
               return ListView.builder(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  isMobile ? AddActionFab.listBottomPadding() : 16,
+                ),
                 itemCount: daySchedules.length,
                 itemBuilder: (context, index) {
                   final item = daySchedules[index];
@@ -125,17 +135,34 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     ),
                   );
 
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(
-                        color: subject.color.withValues(alpha: 0.4),
-                        width: 1.5,
+                  void confirmDelete() {
+                    showDeleteConfirmationDialog(
+                      context: context,
+                      title: 'Eliminar bloque de horario',
+                      message:
+                          '¿Estás seguro de que deseas eliminar este bloque de clase (${subject.name})? Esta acción no se puede deshacer.',
+                      onConfirm: () =>
+                          widget.scheduleController.deleteSchedule(item.id),
+                    );
+                  }
+
+                  return SlidableActionCard(
+                    slidableKey: ValueKey(item.id),
+                    padding: const EdgeInsets.only(bottom: 12),
+                    borderRadius: 14,
+                    onEdit: () => _showScheduleForm(scheduleToEdit: item),
+                    onDelete: confirmDelete,
+                    child: Card(
+                      margin: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: subject.color.withValues(alpha: 0.4),
+                          width: 1.5,
+                        ),
                       ),
-                    ),
-                    child: InkWell(
+                      child: InkWell(
                       onTap: () => _showScheduleForm(scheduleToEdit: item),
                       child: Padding(
                         padding: const EdgeInsets.all(12.0),
@@ -203,18 +230,18 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                       const SizedBox(height: 4),
                                       Row(
                                         children: [
-                                          const Icon(
+                                          Icon(
                                             Icons.person_outline,
                                             size: 15,
-                                            color: Colors.grey,
+                                            color: colorScheme.onSurfaceVariant,
                                           ),
                                           const SizedBox(width: 4),
                                           Expanded(
                                             child: Text(
                                               'Prof: ${item.teacher}',
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 12.5,
-                                                color: Colors.grey,
+                                                color: colorScheme.onSurfaceVariant,
                                               ),
                                               overflow: TextOverflow.ellipsis,
                                             ),
@@ -224,18 +251,18 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                       const SizedBox(height: 2),
                                       Row(
                                         children: [
-                                          const Icon(
+                                          Icon(
                                             Icons.meeting_room_outlined,
                                             size: 15,
-                                            color: Colors.grey,
+                                            color: colorScheme.onSurfaceVariant,
                                           ),
                                           const SizedBox(width: 4),
                                           Expanded(
                                             child: Text(
                                               'Aula: ${item.classroom}',
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 12.5,
-                                                color: Colors.grey,
+                                                color: colorScheme.onSurfaceVariant,
                                               ),
                                               overflow: TextOverflow.ellipsis,
                                             ),
@@ -270,156 +297,31 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                         size: 20,
                                         color: Colors.redAccent,
                                       ),
-                                      onPressed: () {
-                                        showDeleteConfirmationDialog(
-                                          context: context,
-                                          title: 'Eliminar bloque de horario',
-                                          message:
-                                              '¿Estás seguro de que deseas eliminar este bloque de clase (${subject.name})? Esta acción no se puede deshacer.',
-                                          onConfirm: () => widget
-                                              .scheduleController
-                                              .deleteSchedule(item.id),
-                                        );
-                                      },
+                                      onPressed: confirmDelete,
                                     ),
                                   ],
                                 ),
                               ],
                             ),
                             const SizedBox(height: 10),
-                            // Barra compacta de control de asistencias y faltas
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colorScheme.surfaceContainerHighest
-                                    .withValues(alpha: 0.35),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: colorScheme.outlineVariant
-                                      .withValues(alpha: 0.25),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.how_to_reg_rounded,
-                                          size: 15,
-                                          color: colorScheme.primary,
-                                        ),
-                                        const SizedBox(width: 5),
-                                        Flexible(
-                                          child: Text(
-                                            'Asistidas: ${item.attendedCount} • Faltas: ${item.missedCount}',
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  // Botón + Asistí
-                                  InkWell(
-                                    borderRadius: BorderRadius.circular(6),
-                                    onTap: () {
-                                      HapticFeedback.lightImpact();
-                                      widget.scheduleController
-                                          .incrementAttendance(item.id);
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.green
-                                            .withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(
-                                          color: Colors.green
-                                              .withValues(alpha: 0.4),
-                                        ),
-                                      ),
-                                      child: const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.check_rounded,
-                                            size: 13,
-                                            color: Colors.green,
-                                          ),
-                                          SizedBox(width: 3),
-                                          Text(
-                                            '+ Asistí',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              color: Colors.green,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  // Botón + Falté
-                                  InkWell(
-                                    borderRadius: BorderRadius.circular(6),
-                                    onTap: () {
-                                      HapticFeedback.lightImpact();
-                                      widget.scheduleController
-                                          .incrementAbsence(item.id);
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.redAccent
-                                            .withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(
-                                          color: Colors.redAccent
-                                              .withValues(alpha: 0.4),
-                                        ),
-                                      ),
-                                      child: const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.close_rounded,
-                                            size: 13,
-                                            color: Colors.redAccent,
-                                          ),
-                                          SizedBox(width: 3),
-                                          Text(
-                                            '+ Falté',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              color: Colors.redAccent,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            _AttendanceBar(
+                              attendedCount: item.attendedCount,
+                              missedCount: item.missedCount,
+                              onAttended: () {
+                                HapticFeedback.lightImpact();
+                                widget.scheduleController
+                                    .incrementAttendance(item.id);
+                              },
+                              onMissed: () {
+                                HapticFeedback.lightImpact();
+                                widget.scheduleController
+                                    .incrementAbsence(item.id);
+                              },
                             ),
                           ],
                         ),
                       ),
+                    ),
                     ),
                   );
                 },
@@ -442,34 +344,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               widget.scheduleController.overallAttendancePercentage;
 
           return ListView(
-            padding: const EdgeInsets.all(12.0),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
             children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
-                decoration: BoxDecoration(
-                  color: colorScheme.primary,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.fact_check_outlined,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Control de Asistencia',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
+              const PanelHeader(icon: Icons.fact_check_outlined, title: 'Control de Asistencia'),
               const SizedBox(height: 16),
               AttendancePieChartCard(
                 attendancePercentage: attendancePct,
@@ -532,30 +409,153 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         ),
         centerTitle: false,
         elevation: 0,
+        actions: [
+          if (!isMobile)
+            AddActionBarButton(
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                _showScheduleForm();
+              },
+              icon: Icons.add_alarm_rounded,
+              label: 'Agregar Bloque',
+            ),
+        ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showScheduleForm(),
-        icon: const Icon(Icons.add_alarm),
-        label: const Text('Agregar Bloque'),
-      ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final isMobile = constraints.maxWidth < 720;
+      floatingActionButton: showFab
+          ? AddActionFab(
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                _showScheduleForm();
+              },
+              icon: Icons.add_alarm_rounded,
+              label: 'Agregar Bloque',
+            )
+          : null,
+      body: isMobile
+          ? Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(
+                          value: false,
+                          icon: Icon(Icons.calendar_view_day_rounded),
+                          label: Text('Horarios'),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          icon: Icon(Icons.pie_chart_rounded),
+                          label: Text('Resumen'),
+                        ),
+                      ],
+                      selected: {_showSummary},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (sel) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _showSummary = sel.first);
+                      },
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: KeyedSubtree(
+                      key: ValueKey<bool>(_showSummary),
+                      child: _showSummary ? attendanceSection : schedulesSection,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 2, child: schedulesSection),
+                VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+                ),
+                Expanded(flex: 1, child: attendanceSection),
+              ],
+            ),
+    );
+  }
+}
 
-          if (isMobile) {
+/// Contador de asistencias y faltas con sus botones de registro. En tarjetas
+/// angostas los botones ocupan todo el ancho para tocarlos con comodidad.
+class _AttendanceBar extends StatelessWidget {
+  final int attendedCount;
+  final int missedCount;
+  final VoidCallback onAttended;
+  final VoidCallback onMissed;
+
+  const _AttendanceBar({
+    required this.attendedCount,
+    required this.missedCount,
+    required this.onAttended,
+    required this.onMissed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final counter = Row(
+      children: [
+        Icon(Icons.how_to_reg_rounded, size: 18, color: colorScheme.primary),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            'Asistidas: $attendedCount • Faltas: $missedCount',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final narrow = constraints.maxWidth < 480;
+          final height = narrow ? 48.0 : 40.0;
+          final attended = _AttendanceButton(
+            label: '+ Asistí',
+            icon: Icons.check_rounded,
+            color: isDark ? Colors.green.shade300 : Colors.green.shade800,
+            height: height,
+            onPressed: onAttended,
+          );
+          final missed = _AttendanceButton(
+            label: '+ Falté',
+            icon: Icons.close_rounded,
+            color: isDark ? Colors.red.shade300 : Colors.red.shade700,
+            height: height,
+            onPressed: onMissed,
+          );
+
+          if (narrow) {
             return Column(
               children: [
-                Expanded(child: schedulesSection),
-                ExpansionTile(
-                  title: const Text(
-                    '📊 Ver Control de Asistencia',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                  ),
+                counter,
+                const SizedBox(height: 10),
+                Row(
                   children: [
-                    SizedBox(
-                      height: 320,
-                      child: attendanceSection,
-                    ),
+                    Expanded(child: attended),
+                    const SizedBox(width: 8),
+                    Expanded(child: missed),
                   ],
                 ),
               ],
@@ -563,18 +563,51 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           }
 
           return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(flex: 2, child: schedulesSection),
-              VerticalDivider(
-                width: 1,
-                thickness: 1,
-                color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-              ),
-              Expanded(flex: 1, child: attendanceSection),
+              Expanded(child: counter),
+              const SizedBox(width: 8),
+              attended,
+              const SizedBox(width: 8),
+              missed,
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _AttendanceButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+  final double height;
+  final VoidCallback onPressed;
+
+  const _AttendanceButton({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.height,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 18),
+      label: Text(label),
+      style: FilledButton.styleFrom(
+        minimumSize: Size(0, height),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        elevation: 0,
+        backgroundColor: color.withValues(alpha: 0.14),
+        foregroundColor: color,
+        side: BorderSide(color: color.withValues(alpha: 0.4)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
@@ -599,13 +632,6 @@ class AttendancePieChartCard extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Card(
-      elevation: 0.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-        ),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -669,8 +695,10 @@ class AttendancePieChartCard extends StatelessWidget {
               },
             ),
             const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 16,
+              runSpacing: 6,
               children: [
                 _buildLegend(Colors.green, 'Asistidas ($attendedCount)'),
                 _buildLegend(Colors.redAccent, 'Faltas ($missedCount)'),
@@ -715,13 +743,6 @@ class AttendanceBarChartCard extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Card(
-      elevation: 0.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-        ),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -840,16 +861,6 @@ class AttendanceStatusCard extends StatelessWidget {
     }
 
     return Card(
-      elevation: 0.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: Theme.of(context)
-              .colorScheme
-              .outlineVariant
-              .withValues(alpha: 0.3),
-        ),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(12.0),
         child: Row(

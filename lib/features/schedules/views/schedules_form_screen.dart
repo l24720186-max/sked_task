@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/widgets/form_widgets.dart';
 import '../../subjects/subject_controller.dart';
 import '../../subjects/subject_model.dart';
 import '../schedules_controller.dart';
@@ -120,7 +121,6 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                     autofocus: true,
                     decoration: const InputDecoration(
                       labelText: 'Nombre de la materia',
-                      border: OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -128,7 +128,6 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                     controller: teacherController,
                     decoration: const InputDecoration(
                       labelText: 'Docente predeterminado (opcional)',
-                      border: OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -170,7 +169,7 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                   onPressed: () => Navigator.pop(dialogContext),
                   child: const Text('Cancelar'),
                 ),
-                ElevatedButton(
+                FilledButton(
                   onPressed: () {
                     final name = nameController.text.trim();
                     if (name.isNotEmpty) {
@@ -300,9 +299,9 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                         initialValue: subjects.any((s) => s.name == _selectedSubjectName)
                             ? _selectedSubjectName
                             : null,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Materia',
-                          border: OutlineInputBorder(),
                           prefixIcon: Icon(Icons.book_outlined),
                         ),
                         hint: Text(
@@ -320,7 +319,12 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                                   backgroundColor: subject.color,
                                 ),
                                 const SizedBox(width: 8),
-                                Text(subject.name),
+                                Expanded(
+                                  child: Text(
+                                    subject.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                               ],
                             ),
                           );
@@ -344,12 +348,8 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    IconButton.filledTonal(
+                    FieldAddButton(
                       tooltip: 'Nueva Materia Rápida',
-                      icon: const Icon(Icons.add),
-                      style: IconButton.styleFrom(
-                        padding: const EdgeInsets.all(16),
-                      ),
                       onPressed: () => _showQuickAddSubjectDialog(
                         (newSubjectName) {
                           setState(() {
@@ -370,7 +370,6 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                 initialValue: _editDayOfWeek,
                 decoration: const InputDecoration(
                   labelText: 'Día de la semana',
-                  border: OutlineInputBorder(),
                   prefixIcon: Icon(Icons.calendar_today),
                 ),
                 items: List.generate(_fullDays.length, (index) {
@@ -434,17 +433,10 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
             Row(
               children: [
                 Expanded(
-                  child: ListTile(
-                    shape: RoundedRectangleBorder(
-                      side: BorderSide(color: Colors.grey.shade400),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    leading: const Icon(Icons.access_time),
-                    title: const Text('Inicio', style: TextStyle(fontSize: 12)),
-                    subtitle: Text(
-                      _startTime.format(context),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
+                  child: PickerField(
+                    label: 'Inicio',
+                    value: _startTime.format(context),
+                    icon: Icons.access_time,
                     onTap: () async {
                       final picked = await showTimePicker(
                         context: context,
@@ -458,17 +450,10 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: ListTile(
-                    shape: RoundedRectangleBorder(
-                      side: BorderSide(color: Colors.grey.shade400),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    leading: const Icon(Icons.access_time_filled),
-                    title: const Text('Fin', style: TextStyle(fontSize: 12)),
-                    subtitle: Text(
-                      _endTime.format(context),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
+                  child: PickerField(
+                    label: 'Fin',
+                    value: _endTime.format(context),
+                    icon: Icons.access_time_filled,
                     onTap: () async {
                       final picked = await showTimePicker(
                         context: context,
@@ -489,7 +474,6 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
               controller: _classroomController,
               decoration: const InputDecoration(
                 labelText: 'Aula / Salón (ej. Edificio B-201)',
-                border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.meeting_room_outlined),
               ),
             ),
@@ -498,7 +482,6 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
               controller: _teacherController,
               decoration: const InputDecoration(
                 labelText: 'Docente / Profesor',
-                border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.person_outline),
               ),
             ),
@@ -581,8 +564,7 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                                 color: Colors.green.withValues(alpha: 0.3),
                               ),
                             ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            child: Column(
                               children: [
                                 const Text(
                                   'Asistidas:',
@@ -593,12 +575,13 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                                   ),
                                 ),
                                 Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                                   children: [
                                     IconButton(
                                       visualDensity: VisualDensity.compact,
                                       icon: const Icon(
                                         Icons.remove_circle_outline,
-                                        size: 18,
+                                        size: 24,
                                         color: Colors.green,
                                       ),
                                       onPressed: _attendedCount > 0
@@ -617,7 +600,7 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                                       visualDensity: VisualDensity.compact,
                                       icon: const Icon(
                                         Icons.add_circle_outline,
-                                        size: 18,
+                                        size: 24,
                                         color: Colors.green,
                                       ),
                                       onPressed: () => setState(
@@ -643,8 +626,7 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                                 color: Colors.redAccent.withValues(alpha: 0.3),
                               ),
                             ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            child: Column(
                               children: [
                                 const Text(
                                   'Faltas:',
@@ -655,12 +637,13 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                                   ),
                                 ),
                                 Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                                   children: [
                                     IconButton(
                                       visualDensity: VisualDensity.compact,
                                       icon: const Icon(
                                         Icons.remove_circle_outline,
-                                        size: 18,
+                                        size: 24,
                                         color: Colors.redAccent,
                                       ),
                                       onPressed: _missedCount > 0
@@ -679,7 +662,7 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
                                       visualDensity: VisualDensity.compact,
                                       icon: const Icon(
                                         Icons.add_circle_outline,
-                                        size: 18,
+                                        size: 24,
                                         color: Colors.redAccent,
                                       ),
                                       onPressed: () =>
@@ -699,19 +682,14 @@ class _ScheduleFormSheetState extends State<ScheduleFormSheet> {
             ],
             const SizedBox(height: 20),
 
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              icon: Icon(_isEditing ? Icons.check : Icons.save),
-              label: Text(
-                _isEditing
-                    ? 'Actualizar Horario'
-                    : (_selectedDays.length > 1
+            FormSubmitButton(
+              onPressed: _saveSchedules,
+              icon: _isEditing ? Icons.check_rounded : Icons.save_rounded,
+              label: _isEditing
+                  ? 'Actualizar Horario'
+                  : (_selectedDays.length > 1
                         ? 'Guardar en ${_selectedDays.length} días'
                         : 'Guardar Horario'),
-              ),
-              onPressed: _saveSchedules,
             ),
           ],
         ),
